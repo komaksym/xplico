@@ -491,9 +491,13 @@ def test_render_html_contains_bespoke_icons_palette_and_dot_grid() -> None:
     assert 'r="1.3"' in html and "#E3E8EE" in html
     assert "#FFFFFF" in html and "#0A2540" in html
     assert "left:72px; top:64px" in html
-    assert "font:700 44px/1.12 var(--sans)" in html
-    assert "max-width:500px" in html
+    assert "font:700 48px/1.10 var(--sans)" in html
+    assert "max-width:540px" in html
     assert "text-wrap:balance" in html
+    assert '<feGaussianBlur stdDeviation="16"/>' in html
+    assert 'opacity="0.13"' in html
+    callout_sides = [chunk.split('"', 1)[0] for chunk in html.split('class="callout ')[1:]]
+    assert callout_sides == ["right", "left", "right", "left", "right", "left"]
     assert "Q " in html and "data-anchor=" in html and 'r="5.5"' in html
     assert 'stroke-dasharray="6 6"' in html
     assert 'marker-end="url(#flow-arrow)"' not in html
@@ -628,4 +632,54 @@ def test_headline_prefers_cleaner_board_title_and_avoids_guard_shield_misuse() -
 
     async_m = _map([_file("tx.py", "code", 4, 0, 10)])
     async_m["title"] = "Fixed #37382 -- Made @non_atomic_requests recognize async views."
-    assert review_graphic._headline(async_m, {}) == "Non Atomic Requests Async Views"
+    assert review_graphic._headline(async_m, {}) == "Non-Atomic Requests Recognize Async Views"
+    ro_m = _map([_file("db.py", "code", 4, 0, 10)])
+    ro_m["title"] = "Support read-only replicas"
+    assert review_graphic._headline(ro_m, {}) == "Support Read-Only Replicas"
+
+
+def test_domain_specific_icons_replace_compute_chip_for_non_hardware_layers() -> None:
+    assert review_graphic._icon_role_for("Base Shipping", "Full pre-discount price") == "storage"
+    assert review_graphic._icon_role_for("Taxed Total Saved", "Added to order total") == "ledger"
+    assert review_graphic._icon_role_for("Plugin Total Fixed", "Taxed lines + shipping") == "plugin"
+    assert review_graphic._icon_role_for("Checkout Test Totals", "Net/gross voucher test") == "test"
+    assert review_graphic._icon_role_for("Parse Request", "Qwen4 protocol rules") == "parser"
+    assert review_graphic._icon_role_for("MoE Shared Path", "Shared expert on one GPU") == "router"
+    assert review_graphic._icon_role_for("NVFP4 and HiSparse Paths") == "compute"
+    assert review_graphic._icon_role_for("GDN Decode", "PDL, prefetch, and split-V") == "compute"
+    assert review_graphic._icon_role_for("Async and Sync Wrappers") == "wrapper"
+    assert review_graphic._icon_role_for("Async Wrapper", "Awaits async view") == "wrapper"
+    assert review_graphic._icon_role_for("Sync Wrapper", "Keeps sync path") == "wrapper"
+    assert review_graphic._icon_role_for("Decorator Check", "Inspects each view") == "parser"
+
+    m, board = _chain_board(
+        [
+            "Base Shipping",
+            "Taxed Total Saved",
+            "Plugin Total Fixed",
+            "Checkout Test Totals",
+        ]
+    )
+    info = review_graphic.brief(m, board, review(board, m))
+    html = review_graphic.render_html(info)
+    assert 'data-icon-role="ledger"' in html
+    assert 'data-icon-role="plugin"' in html
+    assert 'data-icon-role="compute"' not in html
+
+    wrap_m, wrap_board = _chain_board(
+        ["Decorator Check", "Async Wrapper", "Sync Wrapper", "Regression Test"]
+    )
+    wrap_scene = wrap_board["scenes"][0]
+    wrap_ids = {group["title"]: group["id"] for group in wrap_scene["groups"]}
+    wrap_scene["cues"] = [
+        {"do": "arrow", "from": wrap_ids["Decorator Check"], "to": wrap_ids["Async Wrapper"]},
+        {"do": "arrow", "from": wrap_ids["Decorator Check"], "to": wrap_ids["Sync Wrapper"]},
+        {"do": "arrow", "from": wrap_ids["Async Wrapper"], "to": wrap_ids["Regression Test"]},
+    ]
+    wrap_info = review_graphic.brief(wrap_m, wrap_board, review(wrap_board, wrap_m))
+    wrap_html = review_graphic.render_html(wrap_info)
+    assert 'data-icon-role="wrapper"' in wrap_html
+    assert 'data-icon-role="compute"' not in wrap_html
+    # Async child draws curved bezier arcs and hollow coroutine ring; sync draws stepped boxes.
+    assert " C " in wrap_html and 'fill-rule="evenodd"' in wrap_html
+    assert "<circle " in wrap_html

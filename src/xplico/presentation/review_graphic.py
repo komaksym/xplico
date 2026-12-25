@@ -44,6 +44,9 @@ ICON_ROLES = (
     "parser",
     "router",
     "compute",
+    "plugin",
+    "ledger",
+    "wrapper",
     "guard",
     "storage",
     "test",
@@ -288,80 +291,104 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "compute",
         (
-            "compute",
-            "computes",
-            "computation",
-            "calculation",
-            "calculations",
-            "calculate",
-            "calc",
-            "tax",
-            "taxed",
-            "taxes",
-            "rate",
-            "rates",
-            "pricing",
+            "nvfp4",
+            "hisparse",
+            "cuda",
+            "gpu",
+            "gpus",
             "kernel",
             "kernels",
-            "nvfp4",
+            "decode",
+            "decoder",
+            "tensor",
+            "tensors",
+            "chip",
+            "chips",
             "fp4",
             "fp8",
+            "fp16",
             "bf16",
             "int8",
-            "hisparse",
-            "sparse",
-            "primts",
+            "triton",
+            "aiter",
+            "moe",
+            "inference",
             "quant",
             "qat",
-            "aiter",
+            "sparse",
+            "primts",
             "amd",
             "nvidia",
             "qsa",
             "gdn",
-            "engine",
-            "render",
-            "renders",
-            "renderer",
-            "execute",
-            "execution",
-            "runtime",
-            "run",
-            "runs",
-            "worker",
-            "workers",
-            "gpu",
-            "gpus",
-            "cuda",
-            "triton",
             "attention",
-            "tensor",
-            "tensors",
-            "wrapper",
-            "wrappers",
+        ),
+    ),
+    (
+        "plugin",
+        (
+            "plugin",
+            "plugins",
+            "extension",
+            "extensions",
+            "adapter",
+            "adapters",
+            "hook",
+            "hooks",
+        ),
+    ),
+    (
+        "ledger",
+        (
+            "tax",
+            "taxed",
+            "taxes",
+            "total",
+            "totals",
+            "price",
+            "prices",
+            "payment",
+            "payments",
+            "billing",
+            "invoice",
+            "invoices",
+            "checkout",
+            "saved",
+            "save",
+            "amount",
+            "amounts",
+            "cart",
+            "ledger",
+            "money",
+            "subtotal",
+            "discount",
+            "fee",
+            "fees",
+            "currency",
+            "receipt",
+            "undiscounted",
+        ),
+    ),
+    (
+        "wrapper",
+        (
             "async",
             "await",
-            "thread",
-            "threads",
-            "process",
-            "processor",
-            "operation",
-            "operations",
-            "ops",
-            "call",
-            "calls",
-            "handler",
-            "handlers",
-            "logic",
-            "function",
-            "functions",
-            "method",
-            "methods",
-            "service",
-            "services",
-            "prompt",
-            "prompts",
-            "decode",
-            "decoder",
+            "sync",
+            "wrapper",
+            "wrappers",
+            "wrap",
+            "wrapped",
+            "decorator",
+            "decorators",
+            "middleware",
+            "request",
+            "requests",
+            "atomic",
+            "view",
+            "views",
+            "coroutine",
+            "coroutines",
         ),
     ),
     (
@@ -372,22 +399,16 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "stored",
             "cache",
             "cached",
-            "ledger",
             "database",
             "db",
             "sql",
             "persist",
-            "save",
-            "saved",
             "buffer",
             "buffers",
             "state",
             "checkpoint",
             "shipping",
             "ship",
-            "price",
-            "prices",
-            "money",
             "quantity",
             "inventory",
             "file",
@@ -408,8 +429,6 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "modules",
             "package",
             "packages",
-            "plugin",
-            "plugins",
             "library",
             "libraries",
             "component",
@@ -417,8 +436,6 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "layer",
             "layers",
             "interface",
-            "adapter",
-            "adapters",
             "bridge",
             "mirror",
             "rust",
@@ -445,6 +462,9 @@ _ROLE_TONE: dict[str, str] = {
     "parser": "mint",
     "router": "lavender",
     "compute": "sky",
+    "plugin": "lavender",
+    "ledger": "sky",
+    "wrapper": "sky",
     "storage": "sky",
     "guard": "rose",
     "test": "amber",
@@ -455,6 +475,9 @@ _ROLE_LABEL: dict[str, str] = {
     "parser": "Input Parser",
     "router": "Routing Layer",
     "compute": "Compute Layer",
+    "plugin": "Plugin Module",
+    "ledger": "Ledger Summary",
+    "wrapper": "Wrapper Layer",
     "guard": "Guard Gate",
     "storage": "Storage Layer",
     "test": "Test Verification",
@@ -542,18 +565,46 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[A-Za-z][A-Za-z0-9]*|\d+(?:\.\d+)?", spaced)
 
 
+_HYPHEN_PREFIX_RE = re.compile(
+    r"(?<![A-Za-z0-9])(non|pre|post|sub|multi|auto|cross|self|co|anti|half|mid)"
+    r"_([a-z]{3,})(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _headline_words(text: str) -> list[str]:
+    spaced = _HYPHEN_PREFIX_RE.sub(r"\1-\2", text)
+    spaced = re.sub(r"(?<=[a-z]{3})(?=[A-Z][a-z])|(?<=[0-9])(?=[A-Z][a-z])", " ", spaced)
+    spaced = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", spaced)
+    spaced = re.sub(r"[_/\\:;,\[\]\(\)\{\}<>\"'`|=+*#@!?~^%$&]+", " ", spaced)
+    spaced = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", spaced)
+    return re.findall(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*|\d+(?:\.\d+)?", spaced)
+
+
+def _titlecase_token(word: str, *, is_edge: bool) -> str:
+    low = word.lower()
+    if any(char.isupper() for char in word[1:]) or (word.isupper() and len(word) > 1):
+        return word
+    if low in _MINOR and not is_edge:
+        return low
+    if any(char.isdigit() for char in word):
+        return word[0].upper() + word[1:]
+    return low[:1].upper() + low[1:]
+
+
 def _titlecase(words: list[str]) -> str:
     out: list[str] = []
     for index, word in enumerate(words):
-        low = word.lower()
-        if any(char.isupper() for char in word[1:]) or (word.isupper() and len(word) > 1):
-            out.append(word)
-        elif low in _MINOR and 0 < index < len(words) - 1:
-            out.append(low)
-        elif any(char.isdigit() for char in word):
-            out.append(word[0].upper() + word[1:])
+        is_edge = index == 0 or index == len(words) - 1
+        if "-" in word:
+            parts = word.split("-")
+            titled = [
+                _titlecase_token(part, is_edge=(p_idx == 0 or p_idx == len(parts) - 1))
+                for p_idx, part in enumerate(parts)
+            ]
+            out.append("-".join(titled))
         else:
-            out.append(low[:1].upper() + low[1:])
+            out.append(_titlecase_token(word, is_edge=is_edge))
     return " ".join(out)
 
 
@@ -730,7 +781,7 @@ def _headline(m: dict[str, Any], board: dict[str, Any]) -> str:
     else:
         raw = map_raw.strip() or board_raw.strip()
     text = _clean_headline_raw(raw)
-    words = _words(text)
+    words = _headline_words(text)
     if len(words) > MAX_HEADLINE_WORDS:
         if words[0].lower() in {"made", "fixed"}:
             words = words[1:]
@@ -1843,6 +1894,22 @@ _ICONS: dict[str, str] = {
         '<path d="M24 18V10M32 18V10M40 18V10M24 54v-8M32 54v-8M40 54v-8"/>'
         '<path d="M18 24H10M18 32H10M18 40H10M54 24h-8M54 32h-8M54 40h-8"/>'
     ),
+    "plugin": (
+        '<rect x="10" y="20" width="22" height="24" rx="3"/>'
+        '<rect x="38" y="12" width="16" height="40" rx="3"/>'
+        '<path d="M32 27h6M32 37h6"/>'
+        '<circle cx="21" cy="32" r="4"/>'
+    ),
+    "ledger": (
+        '<rect x="14" y="10" width="32" height="44" rx="3"/>'
+        '<path d="M22 20h16M22 28h16M22 36h10M22 44h16"/>'
+        '<circle cx="44" cy="44" r="9"/>'
+    ),
+    "wrapper": (
+        '<rect x="10" y="12" width="44" height="40" rx="5"/>'
+        '<rect x="23" y="23" width="18" height="18" rx="3"/>'
+        '<path d="M16 32h7M41 32h7"/>'
+    ),
     "guard": (
         '<path d="M32 7l19 7v14c0 12-7 21-19 28-12-7-19-16-19-28V14z"/>'
         '<path d="M32 20v14"/>'
@@ -2367,8 +2434,7 @@ def _draw_router_art(iso: Any, tone: SlabTone, s: float) -> str:
         parts.append(_iso_trace(iso, path_pts, tone.accent, 2.2, opacity=0.72))
         if end_arrow:
             parts.append(_iso_arrow_head(iso, path_pts[-1], path_pts[-2], tone.accent, 2.1, 7.5))
-        if start_arrow:
-            parts.append(_iso_arrow_head(iso, path_pts[-1], path_pts[-2], tone.accent, 2.1, 7.5))
+        del start_arrow
 
     # Back satellite node blocks.
     back_nodes = [
@@ -2394,20 +2460,20 @@ def _draw_router_art(iso: Any, tone: SlabTone, s: float) -> str:
             )
         )
 
-    # 3x3 raised routing matrix tiles.
+    # 3x3 raised routing matrix tiles with crisp open channels so OCR never merges them.
     active = {(0, 1), (1, 0), (1, 1), (1, 2), (2, 1)}
-    coords = (-0.27, -0.07, 0.13)
+    coords = (-0.30, -0.07, 0.16)
     for row_i, gx in enumerate(coords):
         for col_i, gy in enumerate(coords):
             top = active_top if (row_i, col_i) in active else white_top
-            h = (15.0 if (row_i, col_i) == (1, 1) else 10.0) * s
+            h = (16.0 if (row_i, col_i) == (1, 1) else 10.0) * s
             parts.append(
                 _iso_box(
                     iso,
                     gx,
                     gy,
-                    gx + 0.15,
-                    gy + 0.15,
+                    gx + 0.14,
+                    gy + 0.14,
                     0.0,
                     h,
                     top,
@@ -3109,6 +3175,608 @@ def _draw_module_art(iso: Any, tone: SlabTone, s: float) -> str:
     return "".join(parts)
 
 
+def _draw_plugin_art(iso: Any, tone: SlabTone, s: float) -> str:
+    """Interlocking 3D plugin cartridge snapping into a recessed host socket rail."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.30)
+    slot_fill = _hex_blend(tone.left, tone.right, 0.45)
+    parts: list[str] = [
+        _iso_trace(
+            iso, [(-0.74, 0.0), (-0.58, 0.0)], tone.accent, 2.0, via_start=True, opacity=0.58
+        ),
+        _iso_trace(
+            iso, [(0.56, -0.34), (0.76, -0.34)], tone.accent, 2.0, via_end=True, opacity=0.58
+        ),
+        _iso_trace(iso, [(0.56, 0.34), (0.76, 0.34)], tone.accent, 2.0, via_end=True, opacity=0.58),
+        # Host socket rail back spine and top/bottom clamping jaws forming recessed slots.
+        _iso_box(
+            iso,
+            0.34,
+            -0.58,
+            0.58,
+            0.58,
+            0.0,
+            26.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.1,
+        ),
+        _iso_box(
+            iso,
+            0.14,
+            -0.56,
+            0.34,
+            -0.28,
+            0.0,
+            22.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        _iso_box(
+            iso,
+            0.14,
+            -0.08,
+            0.34,
+            0.08,
+            0.0,
+            22.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        _iso_box(
+            iso,
+            0.14,
+            0.28,
+            0.34,
+            0.56,
+            0.0,
+            22.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        # Recessed host rail base tray under the open sockets.
+        _iso_box(
+            iso,
+            0.14,
+            -0.28,
+            0.34,
+            0.28,
+            0.0,
+            6.0 * s,
+            slot_fill,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.7,
+        ),
+        # Subtle port nodes along the outer host rail top.
+        _iso_box(
+            iso,
+            0.40,
+            -0.44,
+            0.52,
+            -0.30,
+            26.0 * s,
+            32.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.8,
+        ),
+        _iso_box(
+            iso,
+            0.40,
+            -0.07,
+            0.52,
+            0.07,
+            26.0 * s,
+            32.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.8,
+        ),
+        _iso_box(
+            iso,
+            0.40,
+            0.30,
+            0.52,
+            0.44,
+            26.0 * s,
+            32.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.8,
+        ),
+        # Dashed alignment snap guides across the narrow gap.
+        _iso_trace(iso, [(0.02, -0.18), (0.14, -0.18)], tone.accent, 1.8, dash="3 3", opacity=0.80),
+        _iso_trace(iso, [(0.02, 0.18), (0.14, 0.18)], tone.accent, 1.8, dash="3 3", opacity=0.80),
+        _iso_arrow_head(iso, (0.15, -0.18), (0.04, -0.18), tone.accent, 2.0, size=6.5),
+        _iso_arrow_head(iso, (0.15, 0.18), (0.04, 0.18), tone.accent, 2.0, size=6.5),
+        # Interlocking plugin cartridge body + twin protruding snap tabs.
+        _iso_box(
+            iso,
+            -0.60,
+            -0.42,
+            -0.08,
+            0.42,
+            0.0,
+            30.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.2,
+        ),
+        _iso_box(
+            iso,
+            -0.08,
+            -0.25,
+            0.05,
+            -0.11,
+            8.0 * s,
+            22.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        _iso_box(
+            iso,
+            -0.08,
+            0.11,
+            0.05,
+            0.25,
+            8.0 * s,
+            22.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        # Raised grip deck on top of plugin cartridge.
+        _iso_box(
+            iso,
+            -0.48,
+            -0.28,
+            -0.20,
+            0.28,
+            30.0 * s,
+            36.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.9,
+        ),
+    ]
+    # Crisp parallel grip ribs on the cartridge handle deck.
+    for gy in (-0.12, 0.0, 0.12):
+        a, b = iso(-0.41, gy, 36.6 * s), iso(-0.27, gy, 36.6 * s)
+        parts.append(
+            f'<path d="M {_fmt_pt(a)} L {_fmt_pt(b)}" stroke="{tone.accent}" '
+            f'stroke-width="2.1" stroke-linecap="round"/>'
+        )
+    return "".join(parts)
+
+
+def _draw_ledger_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: float) -> str:
+    """3D isometric receipt/ledger plate with ruled rows, coin stack, and save check."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    coin_tone = SLAB_TONES["amber"]
+    coin_top = _hex_blend("#FFFFFF", coin_tone.top, 0.32)
+    z_top = 16.0 * s
+    parts: list[str] = [
+        _iso_trace(
+            iso, [(-0.78, -0.22), (-0.56, -0.22)], tone.accent, 2.0, via_start=True, opacity=0.58
+        ),
+        _iso_trace(iso, [(0.52, 0.28), (0.76, 0.28)], tone.accent, 2.0, via_end=True, opacity=0.58),
+        # Underlying stacked receipt backing sheet for crisp ledger depth.
+        _iso_box(
+            iso,
+            -0.56,
+            -0.56,
+            0.34,
+            0.46,
+            0.0,
+            7.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.9,
+        ),
+        # Main elevated ledger/receipt sheet.
+        _iso_box(
+            iso,
+            -0.48,
+            -0.48,
+            0.42,
+            0.54,
+            7.0 * s,
+            z_top,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.2,
+        ),
+        # Raised ledger binding spine along the left edge.
+        _iso_box(
+            iso,
+            -0.52,
+            -0.48,
+            -0.38,
+            0.54,
+            7.0 * s,
+            20.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        # Clean top header strip on the receipt.
+        _iso_box(
+            iso,
+            -0.30,
+            -0.38,
+            0.30,
+            -0.25,
+            z_top,
+            20.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.8,
+        ),
+    ]
+    # Two varied continuous ruled lines (lower opacity avoids Tesseract reading repeating bars).
+    for row_gy, end_x in ((-0.10, 0.28), (0.06, 0.14)):
+        la, lb = iso(-0.29, row_gy, z_top + 0.5 * s), iso(end_x, row_gy, z_top + 0.5 * s)
+        parts.append(
+            f'<path d="M {_fmt_pt(la)} L {_fmt_pt(lb)}" stroke="{tone.accent}" '
+            f'stroke-opacity="0.58" stroke-width="2.6" stroke-linecap="round"/>'
+        )
+    # Raised emphasized totals bar placed cleanly clear of the checkmark badge.
+    parts.append(
+        _iso_box(
+            iso,
+            -0.29,
+            0.22,
+            0.18,
+            0.36,
+            z_top,
+            23.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.1,
+        )
+    )
+    # Compact stacked currency discs (single band, zero letters/digits) on back-right corner.
+    r_coin = max(21.0, half_w * 0.084)
+    ry_coin = max(10.0, half_h * 0.115)
+    parts.append(
+        _iso_cylinder(
+            iso,
+            0.54,
+            -0.24,
+            r_coin,
+            ry_coin,
+            0.0,
+            28.0 * s,
+            coin_top,
+            coin_tone.left,
+            coin_tone.accent,
+            2.0,
+            bands=1,
+            shade_fill=coin_tone.right,
+        )
+    )
+    # Raised persistence checkmark badge resting cleanly at the front-right corner.
+    r_chk = max(23.0, half_w * 0.092)
+    ry_chk = max(11.0, half_h * 0.13)
+    parts.append(
+        _iso_cylinder(
+            iso,
+            0.40,
+            0.42,
+            r_chk,
+            ry_chk,
+            0.0,
+            28.0 * s,
+            white_top,
+            tone.left,
+            tone.accent,
+            2.2,
+            bands=0,
+        )
+    )
+    bx, by = iso(0.40, 0.42, 28.0 * s)
+    parts.append(
+        f'<path d="M {bx - r_chk * 0.40:.1f} {by + 1.0:.1f} '
+        f"L {bx - r_chk * 0.08:.1f} {by + ry_chk * 0.40:.1f} "
+        f'L {bx + r_chk * 0.44:.1f} {by - ry_chk * 0.34:.1f}" fill="none" '
+        f'stroke="{tone.accent}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'
+    )
+    return "".join(parts)
+
+
+def _draw_wrapper_art(iso: Any, tone: SlabTone, s: float) -> str:
+    """Full-slab 3D nested enclosing wrapper frame around a core block with flow chevrons."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.30)
+    parts: list[str] = [
+        # Entry and exit flow rails entering/leaving through wrapper frame gaps.
+        _iso_trace(
+            iso, [(-0.78, 0.0), (-0.34, 0.0)], tone.accent, 2.4, via_start=True, opacity=0.78
+        ),
+        _iso_arrow_head(iso, (-0.28, 0.0), (-0.42, 0.0), tone.accent, 2.4, size=8.0),
+        _iso_trace(iso, [(0.26, 0.0), (0.78, 0.0)], tone.accent, 2.4, via_end=True, opacity=0.78),
+        _iso_arrow_head(iso, (0.72, 0.0), (0.56, 0.0), tone.accent, 2.4, size=8.0),
+        # Back and left raised wrapper walls.
+        _iso_box(
+            iso,
+            -0.54,
+            -0.52,
+            0.54,
+            -0.36,
+            0.0,
+            22.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.1,
+        ),
+        _iso_box(
+            iso,
+            -0.54,
+            -0.36,
+            -0.38,
+            -0.14,
+            0.0,
+            22.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        _iso_box(
+            iso,
+            -0.54,
+            0.14,
+            -0.38,
+            0.36,
+            0.0,
+            22.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        # Inner suspended core block.
+        _iso_box(
+            iso,
+            -0.22,
+            -0.22,
+            0.22,
+            0.22,
+            6.0 * s,
+            34.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.2,
+        ),
+        # Front and right enclosing wrapper walls.
+        _iso_box(
+            iso,
+            0.38,
+            -0.36,
+            0.54,
+            -0.14,
+            0.0,
+            22.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        _iso_box(
+            iso,
+            0.38,
+            0.14,
+            0.54,
+            0.36,
+            0.0,
+            22.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        ),
+        _iso_box(
+            iso,
+            -0.54,
+            0.36,
+            0.54,
+            0.52,
+            0.0,
+            22.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.1,
+        ),
+    ]
+    return "".join(parts)
+
+
+def _draw_async_split_art(
+    iso: Any, tone: SlabTone, cx_g: float, cy_g: float, half_w: float, half_h: float, s: float
+) -> str:
+    """Split half-slab async coroutine ring with curved parallel non-blocking flow arcs."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.34)
+    rx = max(34.0, half_w * 0.135)
+    ry = max(16.0, half_h * 0.175)
+    z_ring = 14.0 * s
+    cx_p, cy_p = iso(cx_g, cy_g, z_ring)
+    bx_p, by_p = iso(cx_g, cy_g, 0.0)
+    parts: list[str] = []
+
+    # Parallel curved flow arcs sweeping around the coroutine ring (zero CPU pins or PCB traces).
+    for offset_x, side_sign in ((-0.26, -1.0), (0.26, 1.0)):
+        p0 = iso(cx_g + offset_x * 0.55, cy_g - 0.72, 2.0 * s)
+        p1 = iso(cx_g + offset_x * 1.48, cy_g - 0.34, 2.0 * s)
+        p2 = iso(cx_g + offset_x * 1.48, cy_g + 0.34, 2.0 * s)
+        p3 = iso(cx_g + offset_x * 0.55, cy_g + 0.72, 2.0 * s)
+        arc_d = f"M {_fmt_pt(p0)} C {_fmt_pt(p1)}, {_fmt_pt(p2)}, {_fmt_pt(p3)}"
+        parts.append(
+            f'<path d="{arc_d}" fill="none" stroke="{tone.left}" stroke-width="6.5" '
+            f'stroke-linecap="round" opacity="0.55"/>'
+        )
+        parts.append(
+            f'<path d="{arc_d}" fill="none" stroke="{tone.accent}" stroke-width="2.5" '
+            f'stroke-linecap="round"/>'
+        )
+        # Small directional chevron at each wave exit.
+        dx, dy = p3[0] - p2[0], p3[1] - p2[1]
+        length = max(1e-6, math.hypot(dx, dy))
+        ux, uy = dx / length, dy / length
+        px, py = -uy, ux
+        tip = p3
+        w1 = (tip[0] - ux * 8.5 + px * 5.2, tip[1] - uy * 8.5 + py * 5.2)
+        w2 = (tip[0] - ux * 8.5 - px * 5.2, tip[1] - uy * 8.5 - py * 5.2)
+        parts.append(
+            f'<path d="M {_fmt_pt(w1)} L {_fmt_pt(tip)} L {_fmt_pt(w2)}" fill="none" '
+            f'stroke="{tone.accent}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+        # Floating await pill node riding the curved lane.
+        nx, ny = iso(cx_g + offset_x * 1.18, cy_g + side_sign * 0.08, 10.0 * s)
+        parts.append(
+            f'<ellipse cx="{nx:.1f}" cy="{ny + 5.0 * s:.1f}" rx="8.5" ry="4.5" '
+            f'fill="{tone.left}" stroke="{tone.accent}" stroke-width="1.9"/>'
+            f'<ellipse cx="{nx:.1f}" cy="{ny:.1f}" rx="8.5" ry="4.5" '
+            f'fill="{white_top}" stroke="{tone.accent}" stroke-width="2.0"/>'
+        )
+
+    # 3D extruded coroutine ring in the center (outer shell + hollow inner cutout).
+    outer_side = (
+        f"M {cx_p - rx:.1f} {cy_p:.1f} L {bx_p - rx:.1f} {by_p:.1f} "
+        f"A {rx:.1f} {ry:.1f} 0 0 0 {bx_p + rx:.1f} {by_p:.1f} "
+        f"L {cx_p + rx:.1f} {cy_p:.1f} Z"
+    )
+    parts.append(
+        f'<path d="{outer_side}" fill="{tone.left}" stroke="{tone.accent}" '
+        f'stroke-width="2.2" stroke-linejoin="round"/>'
+    )
+    ring_d = (
+        f"M {cx_p - rx:.1f} {cy_p:.1f} "
+        f"A {rx:.1f} {ry:.1f} 0 1 0 {cx_p + rx:.1f} {cy_p:.1f} "
+        f"A {rx:.1f} {ry:.1f} 0 1 0 {cx_p - rx:.1f} {cy_p:.1f} Z "
+        f"M {cx_p - rx * 0.54:.1f} {cy_p:.1f} "
+        f"A {rx * 0.54:.1f} {ry * 0.54:.1f} 0 1 1 {cx_p + rx * 0.54:.1f} {cy_p:.1f} "
+        f"A {rx * 0.54:.1f} {ry * 0.54:.1f} 0 1 1 {cx_p - rx * 0.54:.1f} {cy_p:.1f} Z"
+    )
+    parts.append(
+        f'<path d="{ring_d}" fill="{white_top}" fill-rule="evenodd" '
+        f'stroke="{tone.accent}" stroke-width="2.2" stroke-linejoin="round"/>'
+    )
+    # Loop circulation arrowheads sitting on top of the coroutine ring.
+    top_pt = (cx_p, cy_p - ry * 0.77)
+    bot_pt = (cx_p, cy_p + ry * 0.77)
+    parts.append(
+        f'<path d="M {top_pt[0] - 6:.1f} {top_pt[1] - 4.5:.1f} L {top_pt[0] + 4:.1f} {top_pt[1]:.1f} '
+        f'L {top_pt[0] - 6:.1f} {top_pt[1] + 4.5:.1f}" fill="none" stroke="{tone.accent}" '
+        f'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<path d="M {bot_pt[0] + 6:.1f} {bot_pt[1] - 4.5:.1f} L {bot_pt[0] - 4:.1f} {bot_pt[1]:.1f} '
+        f'L {bot_pt[0] + 6:.1f} {bot_pt[1] + 4.5:.1f}" fill="none" stroke="{tone.accent}" '
+        f'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+    )
+    return "".join(parts)
+
+
+def _draw_sync_split_art(iso: Any, tone: SlabTone, cx_g: float, cy_g: float, s: float) -> str:
+    """Split half-slab sync sequential step-block pipeline along a straight flow arrow."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.30)
+    parts: list[str] = [
+        # Straight sequential backbone rail + crisp exit arrow (zero CPU pins or PCB traces).
+        _iso_trace(
+            iso,
+            [(cx_g, cy_g - 0.72), (cx_g, cy_g + 0.72)],
+            tone.accent,
+            2.6,
+            via_start=True,
+            opacity=0.82,
+        ),
+        _iso_arrow_head(iso, (cx_g, cy_g + 0.75), (cx_g, cy_g + 0.56), tone.accent, 2.7, size=9.5),
+    ]
+    # Three ordered ascending stepped blocks running top-to-bottom along the straight line.
+    steps = (
+        (-0.46, -0.24, 12.0 * s),
+        (-0.11, 0.11, 22.0 * s),
+        (0.24, 0.46, 32.0 * s),
+    )
+    for idx, (y0, y1, z1) in enumerate(steps):
+        top_fill = white_top if idx % 2 == 0 else _hex_blend(tone.top, "#FFFFFF", 0.35)
+        parts.append(
+            _iso_box(
+                iso,
+                cx_g - 0.20,
+                cy_g + y0,
+                cx_g + 0.20,
+                cy_g + y1,
+                0.0,
+                z1,
+                top_fill,
+                tone.left,
+                tone.right,
+                tone.accent,
+                2.2,
+            )
+        )
+        # Small top-face progress bar notch distinguishing each sequential step.
+        b0 = iso(cx_g - 0.11, cy_g + (y0 + y1) * 0.5, z1 + 0.5 * s)
+        b1 = iso(cx_g + 0.11, cy_g + (y0 + y1) * 0.5, z1 + 0.5 * s)
+        parts.append(
+            f'<path d="M {_fmt_pt(b0)} L {_fmt_pt(b1)}" stroke="{tone.accent}" '
+            f'stroke-width="2.6" stroke-linecap="round"/>'
+        )
+    # Crisp inter-step straight flow ticks between consecutive blocks.
+    parts.append(
+        _iso_arrow_head(iso, (cx_g, cy_g - 0.12), (cx_g, cy_g - 0.23), tone.accent, 2.3, size=6.5)
+    )
+    parts.append(
+        _iso_arrow_head(iso, (cx_g, cy_g + 0.23), (cx_g, cy_g + 0.12), tone.accent, 2.3, size=6.5)
+    )
+    return "".join(parts)
+
+
 def _draw_role_art(
     role: str,
     iso: Any,
@@ -3123,6 +3791,12 @@ def _draw_role_art(
         return _draw_router_art(iso, tone, z_scale)
     if role == "compute":
         return _draw_compute_art(iso, tone, z_scale)
+    if role == "plugin":
+        return _draw_plugin_art(iso, tone, z_scale)
+    if role == "ledger":
+        return _draw_ledger_art(iso, tone, half_w, half_h, z_scale)
+    if role == "wrapper":
+        return _draw_wrapper_art(iso, tone, z_scale)
     if role == "guard":
         return _draw_guard_art(iso, tone, z_scale)
     if role == "storage":
@@ -3143,10 +3817,113 @@ def _draw_split_child_art(
     half_w: float,
     half_h: float,
     z_scale: float,
+    *,
+    child_label: str = "",
+    side: str = "left",
 ) -> str:
     """Simplified bold 3D isometric sub-module scaled natively for one split half-slab."""
     sw = 2.3
     white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    if role == "wrapper":
+        words = {word.lower() for word in _words(child_label)}
+        is_async = "async" in words or ("sync" not in words and side == "left")
+        if is_async:
+            return _draw_async_split_art(iso, tone, cx_g, cy_g, half_w, half_h, z_scale)
+        return _draw_sync_split_art(iso, tone, cx_g, cy_g, z_scale)
+    if role == "compute":
+        return _draw_chip_assembly(
+            iso, tone, cx_g, cy_g, 0.19, 0.12, 3, z_scale * 0.9, sw, traces=True
+        )
+    if role == "plugin":
+        return (
+            _iso_box(
+                iso,
+                cx_g - 0.24,
+                cy_g - 0.26,
+                cx_g - 0.02,
+                cy_g + 0.26,
+                0.0,
+                22.0 * z_scale,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                sw,
+            )
+            + _iso_box(
+                iso,
+                cx_g - 0.02,
+                cy_g - 0.09,
+                cx_g + 0.08,
+                cy_g + 0.09,
+                6.0 * z_scale,
+                16.0 * z_scale,
+                tone.top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                2.0,
+            )
+            + _iso_box(
+                iso,
+                cx_g + 0.08,
+                cy_g - 0.34,
+                cx_g + 0.24,
+                cy_g + 0.34,
+                0.0,
+                18.0 * z_scale,
+                tone.right,
+                tone.left,
+                tone.right,
+                tone.accent,
+                sw,
+            )
+        )
+    if role == "ledger":
+        return (
+            _iso_box(
+                iso,
+                cx_g - 0.22,
+                cy_g - 0.34,
+                cx_g + 0.22,
+                cy_g + 0.34,
+                0.0,
+                14.0 * z_scale,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                sw,
+            )
+            + _iso_box(
+                iso,
+                cx_g - 0.14,
+                cy_g - 0.24,
+                cx_g + 0.14,
+                cy_g - 0.12,
+                14.0 * z_scale,
+                18.0 * z_scale,
+                tone.right,
+                tone.left,
+                tone.right,
+                tone.accent,
+                1.8,
+            )
+            + _iso_box(
+                iso,
+                cx_g - 0.14,
+                cy_g + 0.12,
+                cx_g + 0.14,
+                cy_g + 0.24,
+                14.0 * z_scale,
+                19.0 * z_scale,
+                tone.top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                1.8,
+            )
+        )
     if role == "docs":
         return (
             _iso_box(
@@ -3260,8 +4037,34 @@ def _draw_split_child_art(
             )
             + f'<path d="M {bx - r_px * 0.4:.1f} {by + 1:.1f} L {bx - r_px * 0.1:.1f} {by + ry_px * 0.4:.1f} L {bx + r_px * 0.44:.1f} {by - ry_px * 0.32:.1f}" fill="none" stroke="{check_accent}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'
         )
-    # Default & compute: bold twin 3D isometric microchip die with 3 pins/traces per side.
-    return _draw_chip_assembly(iso, tone, cx_g, cy_g, 0.19, 0.12, 3, z_scale * 0.9, sw, traces=True)
+    # Non-compute fallback: clean paired module blocks (no CPU pins or PCB traces).
+    return _iso_box(
+        iso,
+        cx_g - 0.22,
+        cy_g - 0.24,
+        cx_g + 0.04,
+        cy_g + 0.04,
+        0.0,
+        24.0 * z_scale,
+        white_top,
+        tone.left,
+        tone.right,
+        tone.accent,
+        sw,
+    ) + _iso_box(
+        iso,
+        cx_g - 0.04,
+        cy_g - 0.04,
+        cx_g + 0.22,
+        cy_g + 0.26,
+        0.0,
+        16.0 * z_scale,
+        tone.right,
+        tone.left,
+        tone.right,
+        tone.accent,
+        sw,
+    )
 
 
 def _diamond(cx: float, cy: float, half_w: float, half_h: float) -> tuple[_PT, _PT, _PT, _PT]:
@@ -3299,15 +4102,22 @@ def _prism_svg(
     in_radii = (r_tb * 0.72, r_lr * 0.72, r_tb * 0.72, r_lr * 0.72)
     in_d = _rounded_loop_d(in_pts, in_radii)
 
-    shadow_opacity = "0.11" if is_bottom else "0.055"
-    shadow_dy = 26.0 if is_bottom else 16.0
-    shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 0.96, half_h * 0.94)
+    if is_bottom:
+        shadow_opacity = "0.13"
+        shadow_dy = 34.0
+        shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 1.0, half_h * 1.0)
+        shadow_filter = "slab-shadow"
+    else:
+        shadow_opacity = "0.055"
+        shadow_dy = 16.0
+        shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 0.96, half_h * 0.94)
+        shadow_filter = "upper-shadow"
     shadow_d = _rounded_loop_d(shadow_pts, radii)
 
     iso = _make_iso(cx, cy, half_w * art_scale, half_h * art_scale, z_scale)
     art = _draw_role_art(slab.icon_role, iso, tone, half_w * art_scale, half_h * art_scale, z_scale)
     return (
-        f'<path d="{shadow_d}" fill="#0A2540" opacity="{shadow_opacity}" filter="url(#slab-shadow)"/>'
+        f'<path d="{shadow_d}" fill="#0A2540" opacity="{shadow_opacity}" filter="url(#{shadow_filter})"/>'
         f"{walls}"
         f'<path d="{top_d}" fill="url(#grad-{tone.name})" stroke="{tone.accent}" '
         f'stroke-width="2.2" stroke-linejoin="round"/>'
@@ -3370,9 +4180,16 @@ def _split_slab_svg(
     se_in_radii = (r_cut * 0.65, r_outer_lr * 0.65, r_outer_tb * 0.65, r_cut * 0.65)
 
     # Unified soft ground shadow beneath the paired silhouette.
-    shadow_opacity = "0.10" if is_bottom else "0.055"
-    shadow_dy = 26.0 if is_bottom else 16.0
-    shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 0.96, half_h * 0.94)
+    if is_bottom:
+        shadow_opacity = "0.13"
+        shadow_dy = 34.0
+        shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 1.0, half_h * 1.0)
+        shadow_filter = "slab-shadow"
+    else:
+        shadow_opacity = "0.055"
+        shadow_dy = 16.0
+        shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 0.96, half_h * 0.94)
+        shadow_filter = "upper-shadow"
     shadow_d = _rounded_loop_d(shadow_pts, (r_outer_tb, r_outer_lr, r_outer_tb, r_outer_lr))
 
     nw_walls = _extrude_quad_walls(
@@ -3386,19 +4203,36 @@ def _split_slab_svg(
     iso_art = _make_iso(cx, cy, half_w * art_scale, half_h * art_scale, z_scale)
     role_left = _icon_role_for(child_labels[0], default=slab.icon_role)
     role_right = _icon_role_for(child_labels[1], default=slab.icon_role)
-    # Keep paired compute/wrapper dies visually symmetrical when neither child is docs/storage/test.
+    # Keep paired compute dies symmetrical when a hardware sibling falls back to module/parser.
     if (
-        role_left == "module"
-        and role_right == "module"
-        or "compute" in (role_left, role_right)
+        slab.icon_role == "compute"
+        and "compute" in (role_left, role_right)
         and ({"module", "parser"} & {role_left, role_right})
     ):
         role_left = role_right = "compute"
     art_nw = _draw_split_child_art(
-        role_left, iso_art, tone, -0.54, 0.0, half_w * art_scale, half_h * art_scale, z_scale
+        role_left,
+        iso_art,
+        tone,
+        -0.54,
+        0.0,
+        half_w * art_scale,
+        half_h * art_scale,
+        z_scale,
+        child_label=child_labels[0],
+        side="left",
     )
     art_se = _draw_split_child_art(
-        role_right, iso_art, tone, 0.54, 0.0, half_w * art_scale, half_h * art_scale, z_scale
+        role_right,
+        iso_art,
+        tone,
+        0.54,
+        0.0,
+        half_w * art_scale,
+        half_h * art_scale,
+        z_scale,
+        child_label=child_labels[1],
+        side="right",
     )
 
     # Subtle twin bus bridges joining the paired halves cleanly across the channel.
@@ -3451,7 +4285,7 @@ def _split_slab_svg(
         "</g>"
     )
     return (
-        f'<path d="{shadow_d}" fill="#0A2540" opacity="{shadow_opacity}" filter="url(#slab-shadow)"/>'
+        f'<path d="{shadow_d}" fill="#0A2540" opacity="{shadow_opacity}" filter="url(#{shadow_filter})"/>'
         f"{nw_html}{bridges}{se_html}"
     )
 
@@ -3540,7 +4374,7 @@ def _slab_placements(
                 slab, cx, cy, half_w, half_h, SLAB_EXTRUSION, "stack", len(slab.children) >= 2
             )
         )
-    sides = [(index, "left" if index % 2 == 0 else "right") for index in range(len(placements))]
+    sides = [(index, "right" if index % 2 == 0 else "left") for index in range(len(placements))]
     return placements, sides
 
 
@@ -3793,7 +4627,9 @@ def render_html(info: InfographicBrief) -> str:
         'xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
         "<defs>"
         f"{''.join(gradient_defs)}"
-        '<filter id="slab-shadow" x="-20%" y="-40%" width="140%" height="180%">'
+        '<filter id="slab-shadow" x="-25%" y="-40%" width="150%" height="190%">'
+        '<feGaussianBlur stdDeviation="16"/></filter>'
+        '<filter id="upper-shadow" x="-20%" y="-40%" width="140%" height="180%">'
         '<feGaussianBlur stdDeviation="14"/></filter>'
         "</defs>"
         f"<g data-graphic>{axis}{''.join(guides)}{''.join(slabs_svg)}{''.join(chevrons)}"
@@ -3811,8 +4647,8 @@ body {{ color:#0A2540; font-family:var(--sans); font-feature-settings:"ss01";
   display:block }}
 .stage {{ position:absolute; left:0; top:0; width:1920px; height:1080px;
   display:block }}
-h1 {{ position:absolute; left:72px; top:64px; max-width:500px;
-  font:700 44px/1.12 var(--sans); letter-spacing:-0.02em; color:#0A2540;
+h1 {{ position:absolute; left:72px; top:64px; max-width:540px;
+  font:700 48px/1.10 var(--sans); letter-spacing:-0.02em; color:#0A2540;
   white-space:normal; text-wrap:balance; font-variant-ligatures:none }}
 .callout {{ position:absolute; width:{CALLOUT_WIDTH}px;
   font:700 26px/1.22 var(--sans); letter-spacing:0; color:#0A2540;

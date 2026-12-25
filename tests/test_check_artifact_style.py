@@ -697,7 +697,7 @@ def test_review_html_drift_mutations_fail_loudly(tmp_path: Path) -> None:
     assert any("visible words" in message for message in word_messages), word_messages
 
     one_word_callout = re.sub(
-        r'(<div class="callout left" data-callout data-for="parse-request"[^>]*>)Parse Request',
+        r'(<div class="callout right" data-callout data-for="parse-request"[^>]*>)Parse Request',
         r"\1Parse",
         clean,
         count=1,
