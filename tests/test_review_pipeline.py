@@ -135,18 +135,23 @@ def test_overview_follows_cues_and_only_shows_grounded_questions() -> None:
         ],
     }
     info = review_graphic.brief(source, board, review(board, source))
-    assert [(r.source, r.target) for r in info.relations] == [("Queue", "Worker")]
+    slabs = review_graphic.plan_slabs(source, board)
+    assert [slab.label for slab in slabs] == ["Queue Layer", "Worker Layer", "Archive Layer"]
+    assert [(r.source, r.target) for r in info.relations] == [("Queue Layer", "Worker Layer")]
+    assert info.title == "Handle Retries"
+    assert [line.role for line in info.lines] == ["headline", "node", "node", "node"]
     text = "\n".join(line.text for line in info.lines)
-    assert "Partial coverage" in text and "1 of 2 changed files" in text
+    assert "Partial coverage" not in text and "Scenes cite" not in text
     assert "Docker or infrastructure" not in text
     assert "infra/main.tf" not in text
     assert "Inspect " not in text
-    assert "queue.py:11" in text
-    assert "Do workers retry queued jobs?" in text
+    assert "queue.py:11" not in text
+    assert "Do workers retry queued jobs?" not in text
+    assert "changed files" not in text
     assert "safe" not in text.lower()
 
 
-def test_overview_shows_the_grounded_input_literal(tmp_path: Path) -> None:
+def test_overview_omits_group_item_prose_and_still_passes_ocr(tmp_path: Path) -> None:
     from xplico.presentation.infographic import gate
 
     scene = {
@@ -163,55 +168,47 @@ def test_overview_shows_the_grounded_input_literal(tmp_path: Path) -> None:
     board = {"scenes": [scene]}
     source = {"title": "Reject a zero suffix", "files": []}
     info = review_graphic.brief(source, board, review(board, source))
-    assert any("bytes=-0" in line.text for line in info.lines)
+    assert all(line.role in ("headline", "node") for line in info.lines)
+    text = "\n".join(line.text for line in info.lines)
+    assert "bytes=-0" not in text
+    assert "Range" not in text
+    assert len(info.lines) == 3
     png = tmp_path / "overview.png"
     review_graphic.draw(info, png)
     assert gate(png, info).verdict == "pass"
 
 
-def test_local_evidence_paths_render_exact_punctuation_and_pass_ocr(tmp_path: Path) -> None:
-    # Regression: visible paths must keep exact punctuation. Tesseract splits the
-    # path below the confidence floor in most modes, so the strict gate must still
-    # accept the real fixture through coverage from the whole-token read.
+def test_local_review_poster_minimal_brief_passes_ocr(tmp_path: Path) -> None:
     import pytest
 
     from xplico.presentation.infographic import (
         BriefLine,
         InfographicBrief,
-        read_modes,
-        score_ocr,
+        Relation,
+        gate,
         tesseract_version,
     )
 
     if not tesseract_version():
         pytest.skip("Tesseract is unavailable")
     info = InfographicBrief(
-        "Discount codes now apply at checkout, before tax.",
+        "Discount Codes Apply at Checkout",
         (
-            BriefLine("headline", "Discount codes now apply at checkout, before tax."),
-            BriefLine("label", "Where to review"),
-            BriefLine("panel", "Inspect CI workflow"),
-            BriefLine("row", ".github/workflows/ci.yml"),
-            BriefLine("panel", "Verify apply_discount"),
-            BriefLine("row", "cart.py:14  with  test_cart.py:9"),
-            BriefLine("footer", "Partial coverage · Scenes cite 7 of 8 changed files"),
-            BriefLine("note", "Generated locally by Xplico"),
+            BriefLine("headline", "Discount Codes Apply at Checkout"),
+            BriefLine("node", "Cart Pricing"),
+            BriefLine("node", "Checkout Totals"),
         ),
+        (Relation("Cart Pricing", "Checkout Totals", "flow"),),
         mode="review",
     )
     rendered = review_graphic.render_html(info)
-    assert "<code>.github/workflows/ci.yml</code>" in rendered
-    assert "<code>cart.py:14 with test_cart.py:9</code>" in rendered
-    assert ". github" not in rendered
-    assert "cart . py" not in rendered
+    assert "data-graphic" in rendered and "data-slab" in rendered
+    assert "<code>" not in rendered and "cart.py" not in rendered
     png = tmp_path / "evidence.png"
     review_graphic.draw(info, png)
-    reads, failed = read_modes(png)
-    assert not failed
-    decision = score_ocr(tuple(reads), info)
-    assert decision.verdict == "pass"
-    assert not decision.missing
-    assert not decision.invented
+    decision = gate(png, info)
+    assert decision.verdict == "pass", (decision.missing, decision.invented)
+    assert not decision.missing and not decision.invented
 
 
 def test_helper_call_links_the_first_test_that_uses_it() -> None:
@@ -263,9 +260,15 @@ def test_overview_without_source_or_flow_does_not_invent_evidence() -> None:
     board = {"scenes": [{"type": "title", "say": ["Read the new guide."]}]}
     source = {"title": "Update docs", "files": [{"path": "guide.txt"}]}
     info = review_graphic.brief(source, board, review(board, source))
-    assert not info.relations
-    assert "Read the new guide." in [line.text for line in info.lines]
-    assert any("No changed source lines cited" in line.text for line in info.lines)
+    assert info.layout == "structural-breakdown"
+    assert info.title == "Update Docs"
+    assert [line.role for line in info.lines] == ["headline", "node", "node"]
+    text = "\n".join(line.text for line in info.lines)
+    assert "Read the new guide." not in text
+    assert "No changed source lines cited" not in text
+    assert "guide.txt" not in text
+    assert all(2 <= len(line.text.split()) <= 5 for line in info.lines)
+    assert len(info.relations) == 1
 
 
 def test_related_test_requires_a_matching_call_and_uses_the_changed_line() -> None:
@@ -423,29 +426,43 @@ def test_local_review_bundle(tmp_path: Path) -> None:
     pixels = np.rint(rgb * 255).astype(np.uint8).reshape(-1, 3)
     approved_palette = (
         "#ffffff",
-        "#f6f9fc",
         "#e3e8ee",
         "#cbd5e1",
         "#0a2540",
-        "#273951",
-        "#596980",
-        "#635bff",
-        "#0b4f8a",
-        "#f0f7ff",
+        "#b8ddfb",
+        "#d6ebff",
+        "#0284c7",
     )
     for color in approved_palette:
         expected = tuple(int(color[i : i + 2], 16) for i in (1, 3, 5))
         count = int(np.all(pixels == expected, axis=1).sum())
-        assert count > 100, (color, count)
+        assert count > 20, (color, count)
     brief = json.loads((out / "infographic/brief.json").read_text())
-    assert any("changed files" in line["text"] for line in brief["lines"])
+    assert brief["mode"] == "review"
+    roles = [line["role"] for line in brief["lines"]]
+    assert roles == ["headline", "node", "node"]
     text = "\n".join(line["text"] for line in brief["lines"])
-    assert "Discount codes now apply at checkout, before tax." in text
-    assert "subtotal only" in text and "discount plus tax" in text
+    assert "Add Discount Codes at Checkout" in text
+    assert "Cart Layer" in text and "Checkout Layer" in text
+    assert "changed files" not in text and "lines added" not in text
+    assert "subtotal only" not in text and "discount plus tax" not in text
     assert "CI workflow" not in text and "ci.yml" not in text
     assert "Does the change match the stated behavior?" not in text
-    assert "No changed source lines cited" in text
-    assert not brief["relations"]
+    assert "No changed source lines cited" not in text
+    assert [(r["from"], r["to"]) for r in brief["relations"]] == [("Cart Layer", "Checkout Layer")]
+    review_html_path = out / "infographic" / "review.html"
+    assert review_html_path.is_file()
+    review_html = review_html_path.read_text()
+    assert "data-graphic" in review_html and review_html.count("data-slab ") == 2
+    assert review_html.count("data-icon ") == 2
+    assert 'id="dot-grid-pattern"' in review_html and "#F0F7FF" in review_html
+    assert 'class="stats"' not in review_html and "<footer" not in review_html
+    script = Path(__file__).resolve().parent.parent / "scripts" / "check_artifact_style.py"
+    style = subprocess.run(
+        [sys.executable, str(script), "--json", str(out)], capture_output=True, text=True
+    )
+    assert style.returncode == 0, style.stdout + style.stderr
+    assert json.loads(style.stdout)["status"] == "PASS"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         page = browser.new_page()
@@ -504,7 +521,8 @@ def test_system_view_requires_a_behavior_question_for_cited_source() -> None:
             review_graphic.brief(source, board, stops)
     scene["review_question"] = "Do failed jobs retry?"
     info = review_graphic.brief(source, board, stops)
-    assert [line.text for line in info.lines if line.role == "panel"] == ["Do failed jobs retry?"]
-    assert [line.text for line in info.lines if line.role == "row"] == [
-        "queue.py:11  with  test_queue.py:7"
-    ]
+    assert [line.role for line in info.lines] == ["headline", "node", "node"]
+    text = "\n".join(line.text for line in info.lines)
+    assert "queue.py" not in text and "retry?" not in text
+    assert "Retry Jobs" in text
+    assert "Queue Module" in text and "Test Verification" in text

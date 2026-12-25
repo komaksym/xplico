@@ -7,18 +7,25 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Literal
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
-from map_sample import CHECKOUT, hostile_map, large_map, shop_map  # noqa: E402
-from xplico.presentation.render_map import render_map  # noqa: E402
+from map_sample import (  # type: ignore[import-not-found]  # noqa: E402
+    CHECKOUT,
+    hostile_map,
+    large_map,
+    shop_map,
+)
+from xplico.presentation.render_map import (  # type: ignore[import-untyped]  # noqa: E402
+    render_map,
+)
 
 OUT = ROOT / "artifacts" / "dev" / "maps"
-VIEWPORT = {"width": 1440, "height": 900}
 
 
-def screenshots(pages: dict[str, Path], scheme: str) -> None:
+def screenshots(pages: dict[str, Path], scheme: Literal["dark", "light"]) -> None:
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as driver:
@@ -32,7 +39,11 @@ def screenshots(pages: dict[str, Path], scheme: str) -> None:
         suffix = "" if scheme == "dark" else "-light"
 
         for name, path in pages.items():
-            page = browser.new_page(viewport=VIEWPORT, color_scheme=scheme, device_scale_factor=2)
+            page = browser.new_page(
+                viewport={"width": 1440, "height": 900},
+                color_scheme=scheme,
+                device_scale_factor=2,
+            )
             page.goto(path.as_uri())
             page.wait_for_function("() => window.xplicoTour !== undefined")
             page.screenshot(path=OUT / f"{name}-overview{suffix}.png")

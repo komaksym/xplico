@@ -88,3 +88,19 @@ def test_pr_watch_budget_row_is_present() -> None:
         "tests/test_pr_watch_budget.py",
     ):
         assert marker in text, f"AGENTS.md rule table must name {marker}"
+
+
+def test_infographic_style_row_is_present() -> None:
+    """2026-12-24: review posters were flat 2D text-card dashboards instead of isometric posters."""
+    text = _agents_text()
+    for marker in (
+        "src/xplico/presentation/review_graphic.py",
+        "2-6 `Slab` records",
+        "2.5D isometric",
+        "infographic/review.html",
+        "scripts/check_artifact_style.py",
+        "tests/test_review_poster.py",
+        "tests/test_check_artifact_style.py",
+        "tests/test_dispatch_collection.py",
+    ):
+        assert marker in text, f"AGENTS.md rule table must name {marker}"

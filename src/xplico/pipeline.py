@@ -395,6 +395,9 @@ def run_explain(
                 raise ExplainCheckError("Shorten the local review to 120 seconds or less")
             local = info_dir / "local.png"
             review_graphic.draw(info_brief, local)
+            (info_dir / "review.html").write_text(
+                review_graphic.render_html(info_brief), encoding="utf-8"
+            )
             infographics = [local]
         infographic.write_brief_json(info_brief, info_dir / "brief.json")
         records: list[dict[str, object]] = []

@@ -336,6 +336,7 @@ class InfographicBrief:
     mode: Mode = "source"
     tones: tuple[str, ...] = ()
     layout: str = "structural-breakdown"
+    graphic: tuple[object, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
