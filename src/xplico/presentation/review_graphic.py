@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,14 +27,18 @@ MAX_TOTAL_WORDS = 36
 CANVAS_W = 1920
 CANVAS_H = 1080
 CENTER_X = 960
-SLAB_HALF_W = 460
+SLAB_HALF_W = 390
 SLAB_EXTRUSION = 26
-CALLOUT_WIDTH = 364
+CALLOUT_WIDTH = 376
 CALLOUT_LEFT_X = 96
-CALLOUT_RIGHT_X = 1460
+CALLOUT_RIGHT_X = 1448
+ANCHOR_GAP = 11.0
+ANCHOR_RADIUS = 5.5
+GUIDE_COLOR = "#64748B"
+LEADER_COLOR = "#64748B"
 CALLOUT_MIN_GAP = 64
-CALLOUT_MIN_CENTER = 190
-CALLOUT_MAX_CENTER = 1000
+CALLOUT_MIN_CENTER = 180
+CALLOUT_MAX_CENTER = 960
 
 ICON_ROLES = (
     "parser",
@@ -189,7 +194,6 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "release",
             "note",
             "notes",
-            "summary",
             "report",
             "guide",
             "reference",
@@ -214,26 +218,13 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "security",
             "lock",
             "shield",
-            "check",
-            "checks",
-            "validate",
-            "validation",
-            "validator",
             "policy",
             "protect",
             "reject",
             "deny",
             "denied",
-            "wrong",
-            "fail",
-            "failed",
-            "failure",
-            "error",
-            "bug",
-            "risk",
-            "shared",
-            "core",
-            "foundation",
+            "access",
+            "firewall",
         ),
     ),
     (
@@ -254,6 +245,16 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "request",
             "requests",
             "protocol",
+            "decorator",
+            "inspect",
+            "inspects",
+            "check",
+            "checks",
+            "validate",
+            "validation",
+            "validator",
+            "recognize",
+            "recognizes",
         ),
     ),
     (
@@ -285,53 +286,6 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
-        "storage",
-        (
-            "storage",
-            "store",
-            "stored",
-            "cache",
-            "cached",
-            "ledger",
-            "database",
-            "db",
-            "sql",
-            "persist",
-            "save",
-            "saved",
-            "buffer",
-            "buffers",
-            "state",
-            "checkpoint",
-            "shipping",
-            "ship",
-            "price",
-            "prices",
-            "pricing",
-            "total",
-            "totals",
-            "tax",
-            "taxes",
-            "order",
-            "orders",
-            "checkout",
-            "cart",
-            "payment",
-            "money",
-            "quantity",
-            "inventory",
-            "file",
-            "files",
-            "manifest",
-            "config",
-            "configuration",
-            "build",
-            "dependency",
-            "dependencies",
-            "queue",
-        ),
-    ),
-    (
         "compute",
         (
             "compute",
@@ -341,8 +295,29 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "calculations",
             "calculate",
             "calc",
+            "tax",
+            "taxed",
+            "taxes",
+            "rate",
+            "rates",
+            "pricing",
             "kernel",
             "kernels",
+            "nvfp4",
+            "fp4",
+            "fp8",
+            "bf16",
+            "int8",
+            "hisparse",
+            "sparse",
+            "primts",
+            "quant",
+            "qat",
+            "aiter",
+            "amd",
+            "nvidia",
+            "qsa",
+            "gdn",
             "engine",
             "render",
             "renders",
@@ -390,12 +365,51 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "storage",
+        (
+            "storage",
+            "store",
+            "stored",
+            "cache",
+            "cached",
+            "ledger",
+            "database",
+            "db",
+            "sql",
+            "persist",
+            "save",
+            "saved",
+            "buffer",
+            "buffers",
+            "state",
+            "checkpoint",
+            "shipping",
+            "ship",
+            "price",
+            "prices",
+            "money",
+            "quantity",
+            "inventory",
+            "file",
+            "files",
+            "manifest",
+            "config",
+            "configuration",
+            "build",
+            "dependency",
+            "dependencies",
+            "queue",
+        ),
+    ),
+    (
         "module",
         (
             "module",
             "modules",
             "package",
             "packages",
+            "plugin",
+            "plugins",
             "library",
             "libraries",
             "component",
@@ -422,6 +436,8 @@ _ICON_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "source",
             "base",
             "target",
+            "deletion",
+            "summary",
         ),
     ),
 )
@@ -516,7 +532,9 @@ _PR_SLUG_RE = re.compile(r"\b[\w.-]+/[\w.-]+#\d+\b")
 
 
 def _words(text: str) -> list[str]:
-    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z][a-z])", " ", text)
+    # Split camelCase only when the lowercase prefix has 3+ chars so names like
+    # HiSparse, PyTorch, and FastAPI stay intact while ModelAdmin still splits.
+    spaced = re.sub(r"(?<=[a-z]{3})(?=[A-Z][a-z])|(?<=[0-9])(?=[A-Z][a-z])", " ", text)
     spaced = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", spaced)
     spaced = re.sub(r"[_/\\:;,\[\]\(\)\{\}<>\"'`|=+*#@!?~^%$&]+", " ", spaced)
     spaced = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", spaced)
@@ -558,15 +576,25 @@ def _icon_role_for(text: str, hint: str = "", default: str = "module") -> str:
     def score_for(role_keywords: tuple[str, ...], words: set[str]) -> int:
         return sum(1 for keyword in role_keywords if keyword in words)
 
+    # Prefer explicit test identity over generic nouns such as "totals" or "path".
+    test_kws = next(kws for r, kws in _ICON_KEYWORDS if r == "test")
+    if score_for(test_kws, label_words) > 0:
+        return "test"
+    generic = frozenset({"path", "paths", "flow"})
     best_role = default
     best_score = 0
     for role, keywords in _ICON_KEYWORDS:
-        score = score_for(keywords, label_words)
+        effective = label_words - generic if role == "router" else label_words
+        score = score_for(keywords, effective)
         if score > best_score:
             best_score = score
             best_role = role
     if best_score > 0:
         return best_role
+    # Fall back to generic router words ("path"/"flow") only when no specific role matched.
+    router_kws = next(kws for r, kws in _ICON_KEYWORDS if r == "router")
+    if score_for(router_kws, label_words) > 0:
+        return "router"
     for role, keywords in _ICON_KEYWORDS:
         score = score_for(keywords, hint_words)
         if score > best_score:
@@ -625,7 +653,7 @@ def _unique_label(label: str, used: set[str]) -> str:
     return f"{first} Layer"
 
 
-def _combine_labels(one: str, other: str) -> str:
+def _combine_labels(one: str, other: str, noun: str = "Paths") -> str:
     wa, wb = one.split(), other.split()
     if wa and wb and wa[-1].lower() == wb[-1].lower() and wa[-1].lower() not in _MINOR:
         common = wa[-1]
@@ -642,7 +670,7 @@ def _combine_labels(one: str, other: str) -> str:
     first_b = next((w for w in wb if w.lower() not in _MINOR), wb[0] if wb else "Second")
     if first_a.lower() == first_b.lower():
         return _titlecase([first_a, "Variants"])
-    words = [first_a, "and", first_b, "Paths"]
+    words = [first_a, "and", first_b, noun]
     if len(words) > MAX_LABEL_WORDS:
         words = words[:MAX_LABEL_WORDS]
     return _titlecase(words)
@@ -663,11 +691,16 @@ def _unique_id(base: str, used: set[str]) -> str:
     return candidate
 
 
-def _headline(m: dict[str, Any], board: dict[str, Any]) -> str:
-    raw: object = m.get("title")
-    if not isinstance(raw, str) or not raw.strip():
-        raw = board.get("title")
-    text = raw.strip() if isinstance(raw, str) else ""
+def _title_noise_score(raw: str) -> int:
+    score = 0
+    score += len(re.findall(r"[A-Za-z0-9_]+\.[A-Za-z0-9_]+|\(\)|::|@[A-Za-z_]|#\d+|--", raw))
+    score += len(re.findall(r"\b[a-z]+_[a-z0-9_]+\b", raw))
+    score += len(re.findall(r"\b[a-z]+[A-Z][A-Za-z0-9]*\b|\b[A-Z][a-z]+[A-Z][A-Za-z0-9]*\b", raw))
+    return score
+
+
+def _clean_headline_raw(raw: str) -> str:
+    text = raw.strip()
     text = re.sub(r"^\[[^\]]+\]\s*", "", text)
     text = re.sub(
         r"^(?:feat|fix|chore|docs|refactor|test|perf|build|ci|style|revert)"
@@ -676,18 +709,56 @@ def _headline(m: dict[str, Any], board: dict[str, Any]) -> str:
         text,
         flags=re.IGNORECASE,
     )
-    text = re.sub(r"^(?:fixed|fixes|closes|resolves)\s+#\d+\s*(?:--|:|-)\s*", "", text, flags=re.I)
-    text = _strip_noise(text)
+    text = re.sub(
+        r"^(?:fixed|fixes|closes|resolves)\s+#\d+\s*(?:--|:|-)\s*",
+        "",
+        text,
+        flags=re.I,
+    )
+    return _strip_noise(text)
+
+
+def _headline(m: dict[str, Any], board: dict[str, Any]) -> str:
+    raw_map = m.get("title")
+    raw_board = board.get("title")
+    map_raw = raw_map if isinstance(raw_map, str) else ""
+    board_raw = raw_board if isinstance(raw_board, str) else ""
+    if map_raw.strip() and board_raw.strip():
+        map_score = _title_noise_score(map_raw)
+        board_score = _title_noise_score(board_raw)
+        raw = board_raw if board_score < map_score else map_raw
+    else:
+        raw = map_raw.strip() or board_raw.strip()
+    text = _clean_headline_raw(raw)
     words = _words(text)
     if len(words) > MAX_HEADLINE_WORDS:
         if words[0].lower() in {"made", "fixed"}:
             words = words[1:]
         while words and words[-1].lower() in _TAIL_TRIM:
             words.pop()
+        # Keep the concise opening clause when a minor preposition introduces a long tail.
+        if len(words) > MAX_HEADLINE_WORDS:
+            clause = next(
+                (
+                    words[:idx]
+                    for idx, word in enumerate(words)
+                    if 2 <= idx < MAX_HEADLINE_WORDS
+                    and word.lower() in {"for", "of", "with", "from"}
+                ),
+                None,
+            )
+            if clause is not None:
+                words = clause
+        # Preserve a trailing noun only when a 6-word identifier phrase would lose its object.
+        if len(words) == MAX_HEADLINE_WORDS + 1 and words[-1].lower() not in _MINOR:
+            kept = [word for word in words if word.lower() not in _MINOR]
+            if len(kept) == MAX_HEADLINE_WORDS + 1 and len(kept) >= 4:
+                drop_idx = len(kept) - 3
+                words = kept[:drop_idx] + kept[drop_idx + 1 :]
         if len(words) > MAX_HEADLINE_WORDS:
             words = words[:MAX_HEADLINE_WORDS]
-            while words and words[-1].lower() in _TAIL_TRIM:
-                words.pop()
+        while words and words[-1].lower() in _TAIL_TRIM:
+            words.pop()
     while words and words[0].lower() in _MINOR:
         words.pop(0)
     if len(words) == 1:
@@ -726,10 +797,68 @@ def _comparison(groups: list[dict[str, Any]]) -> bool:
     return first_tone == "problem" and second_tone == "change"
 
 
-def _select_scene(board: dict[str, Any]) -> tuple[dict[str, Any] | None, bool]:
+_PARALLEL_CUE_RE = re.compile(
+    r"\b(?:distinct|both|parallel|split|fallback|variants|backends|paths|flows|versus|vs)\b",
+    re.IGNORECASE,
+)
+_PROBLEM_TONES = frozenset({"bad", "problem", "risk", "error", "del"})
+_SOLUTION_TONES = frozenset({"good", "change", "add", "info", "proof"})
+_TONE_CYCLE = ("mint", "lavender", "sky", "rose", "amber")
+
+
+def _scene_is_problem_majority(scene: dict[str, Any]) -> bool:
+    groups = _groups_of(scene)
+    if not groups:
+        return False
+    bad_count = sum(1 for g in groups if str(g.get("tone", "")).lower() in _PROBLEM_TONES)
+    return bad_count >= len(groups) / 2
+
+
+def _scene_parallel_pair(scene: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    groups = _groups_of(scene)
+    by_id = {_group_id(g, i): g for i, g in enumerate(groups)}
+    cues = scene.get("cues")
+    if not isinstance(cues, list):
+        return None
+    for cue in cues:
+        if not isinstance(cue, dict) or cue.get("do") != "arrow":
+            continue
+        label = str(cue.get("label") or "")
+        if not _PARALLEL_CUE_RE.search(label):
+            continue
+        src = by_id.get(str(cue.get("from") or ""))
+        dst = by_id.get(str(cue.get("to") or ""))
+        if src is None or dst is None or src is dst:
+            continue
+        if (
+            str(src.get("tone", "")).lower() in _PROBLEM_TONES
+            or str(dst.get("tone", "")).lower() in _PROBLEM_TONES
+        ):
+            continue
+        return (src, dst)
+    return None
+
+
+def _scene_representative(scene: dict[str, Any], *, prefer_entry: bool = False) -> dict[str, Any]:
+    groups = _groups_of(scene)
+    good = [g for g in groups if str(g.get("tone", "")).lower() not in _PROBLEM_TONES]
+    pool = good or groups
+    if prefer_entry:
+        return pool[0]
+    for target_tone in ("good", "change", "info"):
+        match = next(
+            (g for g in pool if str(g.get("tone", "")).lower() == target_tone),
+            None,
+        )
+        if match is not None:
+            return match
+    return pool[0]
+
+
+def _select_scenes(board: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
     raw_scenes = board.get("scenes")
     if not isinstance(raw_scenes, list):
-        return None, False
+        return [], False
     selection = board.get("infographic")
     if (
         isinstance(selection, dict)
@@ -745,20 +874,166 @@ def _select_scene(board: dict[str, Any]) -> tuple[dict[str, Any] | None, bool]:
                 and candidate.get("type") == "groups"
                 and _groups_of(candidate)
             ):
-                groups = _groups_of(candidate)
-                return candidate, _comparison(groups)
+                return [candidate], _comparison(_groups_of(candidate))
     scenes = [
         scene
         for scene in raw_scenes
         if isinstance(scene, dict) and scene.get("type") == "groups" and _groups_of(scene)
     ]
     if not scenes:
-        return None, False
+        return [], False
     comparison_scene = next((scene for scene in scenes if _comparison(_groups_of(scene))), None)
     if comparison_scene is not None:
-        return comparison_scene, True
-    chosen = max(scenes, key=lambda scene: len(_groups_of(scene)))
-    return chosen, False
+        return [comparison_scene], True
+    non_problem = [scene for scene in scenes if not _scene_is_problem_majority(scene)]
+    return (non_problem if len(non_problem) >= 2 else scenes), False
+
+
+def _select_scene(board: dict[str, Any]) -> tuple[dict[str, Any] | None, bool]:
+    scenes, comparison = _select_scenes(board)
+    if not scenes:
+        return None, False
+    if comparison:
+        return scenes[0], True
+    return max(scenes, key=lambda scene: len(_groups_of(scene))), False
+
+
+def _multi_scene_slabs(scenes: list[dict[str, Any]]) -> list[Slab] | None:
+    """Synthesize 4 architectural layers across multiple peer group scenes."""
+    if len(scenes) < 3:
+        return None
+    max_len = max(len(_groups_of(scene)) for scene in scenes)
+    tied = [scene for scene in scenes if len(_groups_of(scene)) == max_len]
+    if len(tied) < 3:
+        return None
+    chosen = tied[:4]
+    used_labels: set[str] = set()
+    used_ids: set[str] = set()
+    slabs: list[Slab] = []
+    # When exactly 3 multi-group fix scenes exist, prepend the first scene's entry group
+    # so the stack reflects input -> fix flows -> proof instead of skipping the source layer.
+    if len(chosen) == 3:
+        entry = _groups_of(chosen[0])[0]
+        entry_role = _icon_role_for(
+            str(entry.get("title", "")), str(entry.get("sub", "")), default="storage"
+        )
+        entry_label = _unique_label(
+            _clean_label(str(entry.get("title", "")), 0, entry_role), used_labels
+        )
+        used_labels.add(entry_label.casefold())
+        entry_id = _unique_id(_slug(entry_label), used_ids)
+        slabs.append(Slab(entry_id, entry_label, _tone_for_role(entry_role), entry_role))
+        scene_plan = [(chosen[0], False), (chosen[1], False), (chosen[2], True)]
+    else:
+        scene_plan = [(chosen[0], True), (chosen[1], True), (chosen[2], False), (chosen[3], False)]
+    for scene, prefer_entry in scene_plan:
+        pair = _scene_parallel_pair(scene)
+        if pair is not None:
+            left_g, right_g = pair
+            l_role = _icon_role_for(
+                str(left_g.get("title", "")), str(left_g.get("sub", "")), default="compute"
+            )
+            r_role = _icon_role_for(
+                str(right_g.get("title", "")), str(right_g.get("sub", "")), default="compute"
+            )
+            left_label = _unique_label(
+                _clean_label(str(left_g.get("title", "")), 0, l_role), used_labels
+            )
+            used_labels.add(left_label.casefold())
+            right_label = _unique_label(
+                _clean_label(str(right_g.get("title", "")), 1, r_role), used_labels
+            )
+            used_labels.add(right_label.casefold())
+            label = _unique_label(_combine_labels(left_label, right_label), used_labels)
+            used_labels.add(label.casefold())
+            role = _icon_role_for(
+                label + " " + left_label + " " + right_label,
+                str(left_g.get("sub", "")) + " " + str(right_g.get("sub", "")),
+                default="compute",
+            )
+            sid = _unique_id(_slug(label), used_ids)
+            slabs.append(Slab(sid, label, _tone_for_role(role), role, (left_label, right_label)))
+            continue
+        group = _scene_representative(scene, prefer_entry=prefer_entry)
+        role = _icon_role_for(
+            str(group.get("title", "")), str(group.get("sub", "")), default="compute"
+        )
+        label = _unique_label(
+            _clean_label(str(group.get("title", "")), len(slabs), role), used_labels
+        )
+        if label.casefold() in used_labels:
+            continue
+        used_labels.add(label.casefold())
+        sid = _unique_id(_slug(label), used_ids)
+        slabs.append(Slab(sid, label, _tone_for_role(role), role))
+    return slabs if len(slabs) >= MIN_SLABS else None
+
+
+def _supplement_docs_or_test_slab(
+    slabs: list[Slab],
+    primary: dict[str, Any],
+    scenes: list[dict[str, Any]],
+    used_labels: set[str],
+    used_ids: set[str],
+) -> None:
+    """Append one compact docs/test summary slab when a sibling scene supplies a missing role."""
+    if len(slabs) >= 4:
+        return
+    present_roles = {slab.icon_role for slab in slabs}
+    for wanted_role in ("docs", "test"):
+        if wanted_role in present_roles:
+            continue
+        for scene in scenes:
+            if scene is primary:
+                continue
+            groups = _groups_of(scene)
+            if len(groups) < 2:
+                continue
+            roles = [
+                _icon_role_for(str(g.get("title", "")), str(g.get("sub", "")), default="module")
+                for g in groups
+            ]
+            if not all(role == wanted_role for role in roles):
+                continue
+            left_label = _clean_label(str(groups[0].get("title", "")), 0, wanted_role)
+            right_label = _clean_label(str(groups[1].get("title", "")), 1, wanted_role)
+            fallback_noun = "Docs" if wanted_role == "docs" else "Tests"
+            combined = _unique_label(
+                _combine_labels(left_label, right_label, noun=fallback_noun), used_labels
+            )
+            used_labels.add(combined.casefold())
+            children: tuple[str, ...] = ()
+            if (
+                left_label.casefold() != right_label.casefold()
+                and left_label.casefold() not in used_labels
+                and right_label.casefold() not in used_labels
+            ):
+                children = (left_label, right_label)
+            sid = _unique_id(_slug(combined), used_ids)
+            slabs.append(Slab(sid, combined, _tone_for_role(wanted_role), wanted_role, children))
+            return
+
+
+def _diversify_tones(slabs: list[Slab]) -> list[Slab]:
+    """Keep stacked slabs visually distinct by preferring unused pastel hues."""
+    out: list[Slab] = []
+    used_all: set[str] = set()
+    for slab in slabs:
+        tone = slab.tone if slab.tone in SLAB_TONES else _tone_for_role(slab.icon_role)
+        prev_tone = out[-1].tone if out else None
+        if tone in used_all or tone == prev_tone:
+            unused = next((name for name in _TONE_CYCLE if name not in used_all), None)
+            if unused is not None:
+                tone = unused
+            elif tone == prev_tone:
+                used_recent = {s.tone for s in out[-2:]}
+                tone = next(
+                    (name for name in _TONE_CYCLE if name not in used_recent and name != prev_tone),
+                    tone,
+                )
+        used_all.add(tone)
+        out.append(Slab(slab.id, slab.label, tone, slab.icon_role, slab.children, slab.links))
+    return out
 
 
 def _order_groups(
@@ -1147,23 +1422,48 @@ def _fallback_drafts(m: dict[str, Any], board: dict[str, Any]) -> list[dict[str,
 
 
 def _plan(m: dict[str, Any], board: dict[str, Any]) -> tuple[tuple[Slab, ...], bool]:
-    scene, comparison = _select_scene(board)
+    scenes, comparison = _select_scenes(board)
+    explicit_selection = (
+        isinstance(board.get("infographic"), dict)
+        and board["infographic"].get("mode") == "storyboard-flow"
+    )
+    synthesized = (
+        _multi_scene_slabs(scenes) if (not comparison and not explicit_selection) else None
+    )
+    scene: dict[str, Any] | None = None
     have_groups = False
-    if scene is not None:
-        groups = _groups_of(scene)
-        have_groups = len(groups) >= MIN_SLABS
-    if not have_groups or scene is None:
-        drafts = _fallback_drafts(m, board)
+    if synthesized is not None:
+        slabs_list = synthesized
         units = None
         by_id: dict[str, dict[str, Any]] = {}
         edges: list[tuple[str, str]] = []
-        scene = None
-        comparison = False
+        drafts: list[dict[str, Any]] = []
+        final_members: dict[str, set[str]] = {slab.id: set() for slab in slabs_list}
     else:
-        groups = _groups_of(scene)
-        ordered, by_id, edges, adjacency, reverse = _order_groups(groups, scene)
-        units = _branch_units(ordered, by_id, adjacency, reverse)
-        drafts = []
+        scene = (
+            scenes[0]
+            if comparison and scenes
+            else max(scenes, key=lambda item: len(_groups_of(item)))
+            if scenes
+            else None
+        )
+        if scene is not None:
+            groups = _groups_of(scene)
+            have_groups = len(groups) >= MIN_SLABS
+        if not have_groups or scene is None:
+            drafts = _fallback_drafts(m, board)
+            units = None
+            by_id = {}
+            edges = []
+            scene = None
+            comparison = False
+        else:
+            groups = _groups_of(scene)
+            ordered, by_id, edges, adjacency, reverse = _order_groups(groups, scene)
+            units = _branch_units(ordered, by_id, adjacency, reverse)
+            drafts = []
+        slabs_list = []
+        final_members = {}
 
     if units is not None:
         used_labels: set[str] = set()
@@ -1242,7 +1542,11 @@ def _plan(m: dict[str, Any], board: dict[str, Any]) -> tuple[tuple[Slab, ...], b
             slab_drafts[best_index : best_index + 2] = [(merged_slab, members_a | members_b)]
         slabs_list = [slab for slab, _ in slab_drafts]
         final_members = {slab.id: members for slab, members in slab_drafts}
-    else:
+        if not comparison and not explicit_selection and scene is not None and len(scenes) >= 2:
+            _supplement_docs_or_test_slab(slabs_list, scene, scenes, used_labels, used_ids)
+            for slab in slabs_list:
+                final_members.setdefault(slab.id, set())
+    elif synthesized is None:
         used_labels = set()
         used_ids = set()
         slabs_built: list[Slab] = []
@@ -1279,6 +1583,8 @@ def _plan(m: dict[str, Any], board: dict[str, Any]) -> tuple[tuple[Slab, ...], b
                     Slab(slab.id, slab.label, tone, slab.icon_role, slab.children, slab.links)
                 )
             slabs_list = adjusted
+    else:
+        slabs_list = _diversify_tones(slabs_list)
     if comparison:
         left_count = 1 if n <= 3 else n // 2
         links: list[list[str]] = [[] for _ in range(n)]
@@ -1301,6 +1607,9 @@ def _plan(m: dict[str, Any], board: dict[str, Any]) -> tuple[tuple[Slab, ...], b
             target_id = target_slab.id
             if target_id not in links[index_by_id[source_slab.id]]:
                 links[index_by_id[source_slab.id]].append(target_id)
+        for index in range(n - 1):
+            if not links[index] and not final_members.get(slabs_list[index + 1].id):
+                links[index].append(slabs_list[index + 1].id)
         if not any(links):
             for index in range(n - 1):
                 links[index].append(slabs_list[index + 1].id)
@@ -1514,42 +1823,40 @@ def brief(m: dict[str, Any], board: dict[str, Any], review: Review) -> Infograph
 # Isometric SVG renderer
 
 
+# Kept as canonical SVG shape summaries for role inspection and contract tests.
 _ICONS: dict[str, str] = {
     "parser": (
         '<path d="M22 10c-6 0-8 4-8 10v5c0 4-2 5-5 5 3 0 5 1 5 5v5c0 6 2 10 8 10"/>'
         '<path d="M42 10c6 0 8 4 8 10v5c0 4 2 5 5 5-3 0-5 1-5 5v5c0 6-2 10-8 10"/>'
-        '<circle cx="32" cy="21" r="3.6"/>'
-        '<path d="M32 25v8M32 37l-6 9M32 37l6 9"/>'
-        '<circle cx="26" cy="48" r="3"/>'
-        '<circle cx="38" cy="48" r="3"/>'
+        '<circle cx="32" cy="32" r="9"/>'
+        '<circle cx="32" cy="32" r="4"/>'
     ),
     "router": (
-        '<circle cx="14" cy="32" r="4.6"/>'
-        '<path d="M18 32h8M26 32c7 0 5-16 12-16h4M26 32h14M26 32c7 0 5 16 12 16h4"/>'
-        '<rect x="42" y="10" width="12" height="12" rx="2"/>'
-        '<rect x="42" y="26" width="12" height="12" rx="2"/>'
-        '<rect x="42" y="42" width="12" height="12" rx="2"/>'
+        '<rect x="22" y="22" width="20" height="20" rx="2"/>'
+        '<path d="M12 20h10M12 44h10M42 20h10M42 32h10M42 44h10"/>'
+        '<rect x="6" y="16" width="6" height="8" rx="1"/>'
+        '<rect x="52" y="28" width="6" height="8" rx="1"/>'
     ),
     "compute": (
         '<rect x="18" y="18" width="28" height="28" rx="4"/>'
         '<rect x="25" y="25" width="14" height="14" rx="2"/>'
-        '<path d="M25 25l14 14M39 25L25 39"/>'
-        '<path d="M24 18V10M32 18V10M40 18V10M24 54v-8M32 54v-8M40 54v-8"'
-        ' M18 24H10M18 32H10M18 40H10M54 24h-8M54 32h-8M54 40h-8"/>'
+        '<path d="M24 18V10M32 18V10M40 18V10M24 54v-8M32 54v-8M40 54v-8"/>'
+        '<path d="M18 24H10M18 32H10M18 40H10M54 24h-8M54 32h-8M54 40h-8"/>'
     ),
     "guard": (
         '<path d="M32 7l19 7v14c0 12-7 21-19 28-12-7-19-16-19-28V14z"/>'
-        '<rect x="24" y="28" width="16" height="13" rx="2"/>'
-        '<path d="M27 28v-4a5 5 0 0 1 10 0v4M32 33v3"/>'
+        '<path d="M32 20v14"/>'
+        '<circle cx="32" cy="41" r="2.6"/>'
     ),
     "storage": (
         '<ellipse cx="32" cy="15" rx="16" ry="6"/>'
-        '<path d="M16 15v10c0 3.3 7.2 6 16 6s16-2.7 16-6V15"/>'
-        '<path d="M16 29v10c0 3.3 7.2 6 16 6s16-2.7 16-6V29"/>'
-        '<path d="M16 43v6c0 3.3 7.2 6 16 6s16-2.7 16-6v-6"/>'
+        '<path d="M16 15v14c0 3.3 7.2 6 16 6s16-2.7 16-6V15"/>'
+        '<path d="M16 29v14c0 3.3 7.2 6 16 6s16-2.7 16-6V29"/>'
     ),
     "test": (
-        '<path d="M32 7l19 7v14c0 12-7 21-19 28-12-7-19-16-19-28V14z"/><path d="M22 31l7 7 13-14"/>'
+        '<rect x="12" y="12" width="40" height="40" rx="4"/>'
+        '<path d="M20 24l4 4 8-8M20 38l4 4 8-8"/>'
+        '<path d="M36 24h10M36 38h10"/>'
     ),
     "docs": (
         '<path d="M17 7h21l10 10v40H17z"/>'
@@ -1559,33 +1866,1411 @@ _ICONS: dict[str, str] = {
     "module": ('<path d="M32 8l20 11v24L32 54 12 43V19z"/><path d="M12 19l20 11 20-11M32 30v24"/>'),
 }
 
-_SHAPE_RE = re.compile(r"<(path|circle|rect|ellipse|line|polyline|polygon)\b")
+_PT = tuple[float, float]
 
 
-def _icon_svg(role: str, cx: float, cy: float, scale: float, tone: SlabTone, attr: str) -> str:
-    inner = _ICONS.get(role, _ICONS["module"])
-    inner = _SHAPE_RE.sub(r'<\1 vector-effect="non-scaling-stroke"', inner)
-    sx, sy = 0.96 * scale, 0.40 * scale
+def _dist(a: _PT, b: _PT) -> float:
+    return math.hypot(b[0] - a[0], b[1] - a[1])
+
+
+def _step_toward(origin: _PT, target: _PT, distance: float) -> _PT:
+    length = _dist(origin, target)
+    if length <= 1e-6:
+        return origin
+    ratio = min(distance / length, 0.44)
     return (
-        f'<g {attr} transform="translate({cx:.1f} {cy:.1f}) '
-        f'matrix({sx:.4f} {sy:.4f} {-sx:.4f} {sy:.4f} 0 0)">'
-        f'<g transform="translate(-32 -32)" fill="none" stroke="{tone.accent}" '
-        f'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
-        f"{inner}</g></g>"
+        origin[0] + (target[0] - origin[0]) * ratio,
+        origin[1] + (target[1] - origin[1]) * ratio,
     )
 
 
-def _diamond(cx: float, cy: float, half_w: float, half_h: float) -> tuple[tuple[float, float], ...]:
+def _quad_mid(p0: _PT, p1: _PT, p2: _PT) -> _PT:
+    return (0.25 * p0[0] + 0.5 * p1[0] + 0.25 * p2[0], 0.25 * p0[1] + 0.5 * p1[1] + 0.25 * p2[1])
+
+
+def _quad_split(p0: _PT, p1: _PT, p2: _PT) -> tuple[tuple[_PT, _PT, _PT], tuple[_PT, _PT, _PT]]:
+    q0 = ((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5)
+    q1 = ((p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5)
+    mid = ((q0[0] + q1[0]) * 0.5, (q0[1] + q1[1]) * 0.5)
+    return (p0, q0, mid), (mid, q1, p2)
+
+
+def _fmt_pt(pt: _PT) -> str:
+    return f"{pt[0]:.1f} {pt[1]:.1f}"
+
+
+def _shift(pt: _PT, dy: float) -> _PT:
+    return (pt[0], pt[1] + dy)
+
+
+def _rounded_corners(
+    pts: tuple[_PT, _PT, _PT, _PT], radii: tuple[float, float, float, float]
+) -> list[tuple[_PT, _PT, _PT]]:
+    corners: list[tuple[_PT, _PT, _PT]] = []
+    n = len(pts)
+    for i in range(n):
+        prev_pt = pts[(i - 1) % n]
+        cur = pts[i]
+        next_pt = pts[(i + 1) % n]
+        p_in = _step_toward(cur, prev_pt, radii[i])
+        p_out = _step_toward(cur, next_pt, radii[i])
+        corners.append((p_in, cur, p_out))
+    return corners
+
+
+def _rounded_loop_d(
+    pts: tuple[_PT, _PT, _PT, _PT], radii: tuple[float, float, float, float]
+) -> str:
+    corners = _rounded_corners(pts, radii)
+    parts = [f"M {_fmt_pt(corners[0][0])} Q {_fmt_pt(corners[0][1])} {_fmt_pt(corners[0][2])}"]
+    for p_in, ctrl, p_out in corners[1:]:
+        parts.append(f"L {_fmt_pt(p_in)} Q {_fmt_pt(ctrl)} {_fmt_pt(p_out)}")
+    parts.append("Z")
+    return " ".join(parts)
+
+
+def _wall_strip_d(
+    segments: list[tuple[str, tuple[_PT, ...]]],
+    extrusion: float,
+) -> str:
+    """Build a closed extruded wall path from forward quadratic/line top segments."""
+    first_pt = segments[0][1][0]
+    last_pt = segments[-1][1][-1]
+    parts = [f"M {_fmt_pt(first_pt)}"]
+    for kind, pts in segments:
+        if kind == "Q":
+            parts.append(f"Q {_fmt_pt(pts[1])} {_fmt_pt(pts[2])}")
+        else:
+            parts.append(f"L {_fmt_pt(pts[1])}")
+    parts.append(f"L {_fmt_pt(_shift(last_pt, extrusion))}")
+    for kind, pts in reversed(segments):
+        if kind == "Q":
+            parts.append(
+                f"Q {_fmt_pt(_shift(pts[1], extrusion))} {_fmt_pt(_shift(pts[0], extrusion))}"
+            )
+        else:
+            parts.append(f"L {_fmt_pt(_shift(pts[0], extrusion))}")
+    parts.append("Z")
+    return " ".join(parts)
+
+
+def _rev_seg(seg: tuple[_PT, _PT, _PT]) -> tuple[_PT, _PT, _PT]:
+    return (seg[2], seg[1], seg[0])
+
+
+def _extrude_quad_walls(
+    pts: tuple[_PT, _PT, _PT, _PT],
+    radii: tuple[float, float, float, float],
+    extrusion: float,
+    tone: SlabTone,
+    *,
+    left_idx: int,
+    bottom_idx: int,
+    right_idx: int,
+) -> str:
+    """Extrude rounded left-bottom and right-bottom walls for a clockwise quad."""
+    corners = _rounded_corners(pts, radii)
+    c_left = corners[left_idx]
+    c_bot = corners[bottom_idx]
+    c_right = corners[right_idx]
+    # Clockwise order visits right -> bottom -> left, so reverse each split curve
+    # to walk left -> bottom -> right along the visible front silhouette.
+    left_in_seg, _ = _quad_split(*c_left)
+    bot_in_seg, bot_out_seg = _quad_split(*c_bot)
+    _, right_out_seg = _quad_split(*c_right)
+
+    left_segs: list[tuple[str, tuple[_PT, ...]]] = [
+        ("Q", _rev_seg(left_in_seg)),
+        ("L", (left_in_seg[0], bot_out_seg[2])),
+        ("Q", _rev_seg(bot_out_seg)),
+    ]
+    right_segs: list[tuple[str, tuple[_PT, ...]]] = [
+        ("Q", _rev_seg(bot_in_seg)),
+        ("L", (bot_in_seg[0], right_out_seg[2])),
+        ("Q", _rev_seg(right_out_seg)),
+    ]
+    left_d = _wall_strip_d(left_segs, extrusion)
+    right_d = _wall_strip_d(right_segs, extrusion)
+    return (
+        f'<path d="{left_d}" fill="{tone.left}" stroke="{tone.accent}" '
+        f'stroke-opacity="0.62" stroke-width="1.6" stroke-linejoin="round"/>'
+        f'<path d="{right_d}" fill="{tone.right}" stroke="{tone.accent}" '
+        f'stroke-opacity="0.62" stroke-width="1.6" stroke-linejoin="round"/>'
+    )
+
+
+def _rounded_tip_x(cx: float, cy: float, half_w: float, half_h: float, *, side: str) -> float:
+    """Exact horizontal tangent x of a full or split slab's rounded outer corner."""
+    pts = _diamond(cx, cy, half_w, half_h)
+    r_tb = min(30.0, half_h * 0.24)
+    r_lr = min(24.0, half_w * 0.07)
+    corners = _rounded_corners(pts, (r_tb, r_lr, r_tb, r_lr))
+    corner = corners[3] if side == "left" else corners[1]
+    return _quad_mid(*corner)[0]
+
+
+def _hex_blend(color_a: str, color_b: str, t: float) -> str:
+    def parse(value: str) -> tuple[int, int, int]:
+        h = value.lstrip("#")
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+    ra, ga, ba = parse(color_a)
+    rb, gb, bb = parse(color_b)
+    r = round(ra + (rb - ra) * t)
+    g = round(ga + (gb - ga) * t)
+    b = round(ba + (bb - ba) * t)
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _make_iso(cx: float, cy: float, half_w: float, half_h: float, z_scale: float) -> Any:
+    def iso(gx: float, gy: float, gz: float = 0.0) -> _PT:
+        x = cx + (gx - gy) * 0.5 * half_w
+        y = cy + (gx + gy) * 0.5 * half_h - gz * z_scale
+        return (x, y)
+
+    return iso
+
+
+def _poly_d(pts: list[_PT]) -> str:
+    return "M " + " L ".join(_fmt_pt(pt) for pt in pts) + " Z"
+
+
+def _iso_poly(
+    pts: list[_PT],
+    fill: str,
+    stroke: str,
+    sw: float = 2.0,
+    *,
+    fill_opacity: float = 1.0,
+    stroke_opacity: float = 1.0,
+) -> str:
+    fo = f' fill-opacity="{fill_opacity:.2f}"' if fill_opacity < 0.999 else ""
+    so = f' stroke-opacity="{stroke_opacity:.2f}"' if stroke_opacity < 0.999 else ""
+    return (
+        f'<path d="{_poly_d(pts)}" fill="{fill}"{fo} stroke="{stroke}"{so} '
+        f'stroke-width="{sw:.2f}" stroke-linejoin="round" stroke-linecap="round"/>'
+    )
+
+
+def _iso_box(
+    iso: Any,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    z0: float,
+    z1: float,
+    top_fill: str,
+    left_fill: str,
+    right_fill: str,
+    stroke: str,
+    sw: float = 2.0,
+) -> str:
+    """Draw a 3D isometric axis-aligned box in back-to-front painter's order."""
+    lb = iso(x0, y1, z0)
+    bb = iso(x1, y1, z0)
+    rb = iso(x1, y0, z0)
+    lt = iso(x0, y1, z1)
+    bt = iso(x1, y1, z1)
+    rt = iso(x1, y0, z1)
+    tt = iso(x0, y0, z1)
+    parts: list[str] = []
+    if z1 > z0 + 0.05:
+        parts.append(_iso_poly([lb, bb, bt, lt], left_fill, stroke, sw))
+        parts.append(_iso_poly([bb, rb, rt, bt], right_fill, stroke, sw))
+    parts.append(_iso_poly([tt, rt, bt, lt], top_fill, stroke, sw))
+    return "".join(parts)
+
+
+def _iso_trace(
+    iso: Any,
+    pts_2d: list[tuple[float, float]],
+    stroke: str,
+    sw: float = 2.0,
+    *,
+    via_end: bool = False,
+    via_start: bool = False,
+    via_r: float = 4.6,
+    via_fill: str = "#FFFFFF",
+    opacity: float = 0.78,
+    dash: str = "",
+) -> str:
+    screen = [iso(gx, gy, 0.0) for gx, gy in pts_2d]
+    d = "M " + " L ".join(_fmt_pt(pt) for pt in screen)
+    da = f' stroke-dasharray="{dash}"' if dash else ""
+    op = f' stroke-opacity="{opacity:.2f}"' if opacity < 0.999 else ""
+    out = [
+        f'<path d="{d}" fill="none" stroke="{stroke}"{op} stroke-width="{sw:.2f}" '
+        f'stroke-linecap="round" stroke-linejoin="round"{da}/>'
+    ]
+    if via_start:
+        sx, sy = screen[0]
+        out.append(
+            f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="{via_r:.1f}" '
+            f'fill="{via_fill}" stroke="{stroke}" stroke-width="{max(1.8, sw):.2f}"/>'
+        )
+    if via_end:
+        ex, ey = screen[-1]
+        out.append(
+            f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="{via_r:.1f}" '
+            f'fill="{via_fill}" stroke="{stroke}" stroke-width="{max(1.8, sw):.2f}"/>'
+        )
+    return "".join(out)
+
+
+def _iso_arrow_head(
+    iso: Any, tip: _PT, tail: _PT, color: str, sw: float = 2.0, size: float = 7.0
+) -> str:
+    p_tip = iso(tip[0], tip[1], 0.0)
+    p_tail = iso(tail[0], tail[1], 0.0)
+    dx, dy = p_tip[0] - p_tail[0], p_tip[1] - p_tail[1]
+    length = (dx * dx + dy * dy) ** 0.5
+    if length <= 1e-6:
+        return ""
+    ux, uy = dx / length, dy / length
+    px, py = -uy, ux
+    w1 = (p_tip[0] - ux * size + px * size * 0.62, p_tip[1] - uy * size + py * size * 0.62)
+    w2 = (p_tip[0] - ux * size - px * size * 0.62, p_tip[1] - uy * size - py * size * 0.62)
+    return (
+        f'<path d="M {_fmt_pt(w1)} L {_fmt_pt(p_tip)} L {_fmt_pt(w2)}" fill="none" '
+        f'stroke="{color}" stroke-width="{sw:.2f}" stroke-linecap="round" stroke-linejoin="round"/>'
+    )
+
+
+def _iso_cylinder(
+    iso: Any,
+    cx_g: float,
+    cy_g: float,
+    rx_px: float,
+    ry_px: float,
+    z0: float,
+    z1: float,
+    top_fill: str,
+    side_fill: str,
+    stroke: str,
+    sw: float = 2.0,
+    bands: int = 2,
+    shade_fill: str = "",
+) -> str:
+    bx, by = iso(cx_g, cy_g, z0)
+    tx, ty = iso(cx_g, cy_g, z1)
+    body_d = (
+        f"M {tx - rx_px:.1f} {ty:.1f} "
+        f"L {bx - rx_px:.1f} {by:.1f} "
+        f"A {rx_px:.1f} {ry_px:.1f} 0 0 0 {bx + rx_px:.1f} {by:.1f} "
+        f"L {tx + rx_px:.1f} {ty:.1f} Z"
+    )
+    parts = [
+        f'<path d="{body_d}" fill="{side_fill}" stroke="{stroke}" stroke-width="{sw:.2f}" '
+        f'stroke-linejoin="round"/>'
+    ]
+    if shade_fill:
+        half_d = (
+            f"M {tx:.1f} {ty:.1f} "
+            f"L {bx:.1f} {by + ry_px:.1f} "
+            f"A {rx_px:.1f} {ry_px:.1f} 0 0 0 {bx + rx_px:.1f} {by:.1f} "
+            f"L {tx + rx_px:.1f} {ty:.1f} Z"
+        )
+        parts.append(f'<path d="{half_d}" fill="{shade_fill}" opacity="0.55"/>')
+    for i in range(1, bands + 1):
+        frac = i / (bands + 1)
+        ry_band = ty + (by - ty) * frac
+        parts.append(
+            f'<path d="M {tx - rx_px:.1f} {ry_band:.1f} '
+            f'A {rx_px:.1f} {ry_px:.1f} 0 0 0 {tx + rx_px:.1f} {ry_band:.1f}" '
+            f'fill="none" stroke="{stroke}" stroke-opacity="0.72" stroke-width="{max(1.6, sw * 0.85):.2f}"/>'
+        )
+    parts.append(
+        f'<ellipse cx="{tx:.1f}" cy="{ty:.1f}" rx="{rx_px:.1f}" ry="{ry_px:.1f}" '
+        f'fill="{top_fill}" stroke="{stroke}" stroke-width="{sw:.2f}"/>'
+    )
+    parts.append(
+        f'<ellipse cx="{tx:.1f}" cy="{ty:.1f}" rx="{rx_px * 0.62:.1f}" ry="{ry_px * 0.62:.1f}" '
+        f'fill="none" stroke="{stroke}" stroke-opacity="0.35" stroke-width="1.5"/>'
+    )
+    return "".join(parts)
+
+
+def _extrude_plane_shape(
+    iso: Any,
+    shape: list[tuple[float, float]],
+    gy_front: float,
+    gy_back: float,
+    fill_front: str,
+    fill_side: str,
+    stroke: str,
+    sw: float = 2.0,
+) -> str:
+    """Extrude a closed 2D (gx, gz) profile across gy in [gy_back, gy_front]."""
+    back = [iso(gx, gy_back, gz) for gx, gz in shape]
+    front = [iso(gx, gy_front, gz) for gx, gz in shape]
+    parts = [_iso_poly(back, fill_side, stroke, sw * 0.9)]
+    n = len(shape)
+    for i in range(n):
+        j = (i + 1) % n
+        quad = [back[i], back[j], front[j], front[i]]
+        parts.append(_iso_poly(quad, fill_side, stroke, sw * 0.72, stroke_opacity=0.65))
+    parts.append(_iso_poly(front, fill_front, stroke, sw))
+    return "".join(parts)
+
+
+def _draw_parser_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: float) -> str:
+    """3D token blocks flowing through upright curly braces flanking an isometric gear."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.35)
+    soft_side = _hex_blend(tone.left, tone.right, 0.35)
+    parts: list[str] = []
+    # Guide track under token stream running along gy from top-right to bottom-left.
+    parts.append(
+        _iso_trace(iso, [(0.0, -0.78), (0.0, 0.78)], tone.accent, 2.0, opacity=0.36, dash="5 5")
+    )
+    # Subtle circuit ticks flanking the braces.
+    parts.append(
+        _iso_trace(
+            iso,
+            [(-0.56, -0.34), (-0.42, -0.34), (-0.42, 0.0)],
+            tone.accent,
+            1.8,
+            via_start=True,
+            via_r=4.2,
+            opacity=0.52,
+        )
+    )
+    parts.append(
+        _iso_trace(
+            iso,
+            [(0.56, 0.34), (0.42, 0.34), (0.42, 0.0)],
+            tone.accent,
+            1.8,
+            via_start=True,
+            via_r=4.2,
+            opacity=0.52,
+        )
+    )
+
+    # Back token blocks (smaller gy = further up-right).
+    for gy in (-0.70, -0.52, -0.34):
+        parts.append(
+            _iso_box(
+                iso,
+                -0.095,
+                gy - 0.06,
+                0.095,
+                gy + 0.06,
+                0.0,
+                15.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                2.0,
+            )
+        )
+
+    # Left curly brace `{` standing upright on gy = 0 plane.
+    brace_l = [
+        (-0.24, 62 * s),
+        (-0.31, 62 * s),
+        (-0.34, 55 * s),
+        (-0.34, 37 * s),
+        (-0.40, 31 * s),
+        (-0.34, 25 * s),
+        (-0.34, 7 * s),
+        (-0.31, 0),
+        (-0.24, 0),
+        (-0.24, 7 * s),
+        (-0.28, 9 * s),
+        (-0.28, 26 * s),
+        (-0.33, 31 * s),
+        (-0.28, 36 * s),
+        (-0.28, 53 * s),
+        (-0.24, 55 * s),
+    ]
+    parts.append(
+        _extrude_plane_shape(iso, brace_l, 0.055, -0.055, white_top, tone.left, tone.accent, 2.0)
+    )
+
+    # Center 3D gear on gy = 0 plane.
+    gear_pts: list[tuple[float, float]] = []
+    teeth = 8
+    r_out_x, r_in_x = 0.20, 0.145
+    r_out_z, r_in_z = 26.0 * s, 19.0 * s
+    cz = 31.0 * s
+    for i in range(teeth):
+        a0 = (i / teeth) * 2 * math.pi
+        step = (2 * math.pi) / teeth
+        for frac, rx, rz in (
+            (0.00, r_in_x, r_in_z),
+            (0.18, r_out_x, r_out_z),
+            (0.42, r_out_x, r_out_z),
+            (0.60, r_in_x, r_in_z),
+        ):
+            ang = a0 + frac * step
+            gear_pts.append((math.cos(ang) * rx, cz + math.sin(ang) * rz))
+    parts.append(
+        _extrude_plane_shape(iso, gear_pts, 0.055, -0.055, tone.right, soft_side, tone.accent, 2.0)
+    )
+    # Gear inner hub hole.
+    hole_pts = [
+        iso(
+            math.cos(i / 14 * 2 * math.pi) * 0.072,
+            0.055,
+            cz + math.sin(i / 14 * 2 * math.pi) * 9.5 * s,
+        )
+        for i in range(14)
+    ]
+    parts.append(_iso_poly(hole_pts, tone.top, tone.accent, 2.0))
+
+    # Right curly brace `}` standing upright on gy = 0 plane.
+    brace_r = [(-gx, gz) for gx, gz in reversed(brace_l)]
+    parts.append(
+        _extrude_plane_shape(iso, brace_r, 0.055, -0.055, white_top, tone.left, tone.accent, 2.0)
+    )
+
+    # Front token blocks (larger gy = closer bottom-left).
+    for gy in (0.34, 0.52, 0.70):
+        parts.append(
+            _iso_box(
+                iso,
+                -0.095,
+                gy - 0.06,
+                0.095,
+                gy + 0.06,
+                0.0,
+                15.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                2.0,
+            )
+        )
+    del half_w, half_h
+    return "".join(parts)
+
+
+def _draw_router_art(iso: Any, tone: SlabTone, s: float) -> str:
+    """3x3 raised isometric routing matrix with active branch paths and peripheral nodes."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.30)
+    active_top = _hex_blend(tone.left, "#FFFFFF", 0.35)
+    parts: list[str] = []
+    # Connecting PCB routing traces behind and around matrix.
+    traces = [
+        ([(-0.62, -0.26), (-0.42, -0.26), (-0.42, -0.18), (-0.28, -0.18)], True, False),
+        ([(-0.62, 0.24), (-0.40, 0.24), (-0.40, 0.16), (-0.28, 0.16)], True, False),
+        ([(0.28, -0.18), (0.44, -0.18), (0.44, -0.42), (0.62, -0.42)], False, True),
+        ([(0.28, 0.00), (0.62, 0.00)], False, True),
+        ([(0.28, 0.18), (0.44, 0.18), (0.44, 0.40), (0.62, 0.40)], False, True),
+        ([(-0.08, -0.58), (-0.08, -0.28)], True, False),
+        ([(0.08, 0.28), (0.08, 0.58)], False, True),
+    ]
+    for path_pts, start_arrow, end_arrow in traces:
+        parts.append(_iso_trace(iso, path_pts, tone.accent, 2.2, opacity=0.72))
+        if end_arrow:
+            parts.append(_iso_arrow_head(iso, path_pts[-1], path_pts[-2], tone.accent, 2.1, 7.5))
+        if start_arrow:
+            parts.append(_iso_arrow_head(iso, path_pts[-1], path_pts[-2], tone.accent, 2.1, 7.5))
+
+    # Back satellite node blocks.
+    back_nodes = [
+        (-0.70, -0.34, -0.54, -0.16),
+        (-0.18, -0.68, 0.00, -0.52),
+        (-0.70, 0.16, -0.54, 0.34),
+    ]
+    for x0, y0, x1, y1 in back_nodes:
+        parts.append(
+            _iso_box(
+                iso,
+                x0,
+                y0,
+                x1,
+                y1,
+                0.0,
+                14.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                2.0,
+            )
+        )
+
+    # 3x3 raised routing matrix tiles.
+    active = {(0, 1), (1, 0), (1, 1), (1, 2), (2, 1)}
+    coords = (-0.27, -0.07, 0.13)
+    for row_i, gx in enumerate(coords):
+        for col_i, gy in enumerate(coords):
+            top = active_top if (row_i, col_i) in active else white_top
+            h = (15.0 if (row_i, col_i) == (1, 1) else 10.0) * s
+            parts.append(
+                _iso_box(
+                    iso,
+                    gx,
+                    gy,
+                    gx + 0.15,
+                    gy + 0.15,
+                    0.0,
+                    h,
+                    top,
+                    tone.left,
+                    tone.right,
+                    tone.accent,
+                    1.9,
+                )
+            )
+
+    # Front satellite node blocks.
+    front_nodes = [
+        (0.56, -0.50, 0.72, -0.34),
+        (0.56, -0.08, 0.72, 0.08),
+        (0.56, 0.32, 0.72, 0.48),
+        (0.00, 0.54, 0.18, 0.70),
+    ]
+    for x0, y0, x1, y1 in front_nodes:
+        parts.append(
+            _iso_box(
+                iso,
+                x0,
+                y0,
+                x1,
+                y1,
+                0.0,
+                14.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                2.0,
+            )
+        )
+    return "".join(parts)
+
+
+def _draw_chip_assembly(
+    iso: Any,
+    tone: SlabTone,
+    cx_g: float,
+    cy_g: float,
+    r_outer: float,
+    r_die: float,
+    pins: int,
+    s: float,
+    sw: float,
+    *,
+    traces: bool = True,
+) -> str:
+    """Shared native 3D isometric microchip die with extruded pins and PCB traces."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.25)
+    die_top = _hex_blend(tone.left, "#FFFFFF", 0.32)
+    parts: list[str] = []
+    offsets = [-r_outer * 0.58 + (2 * r_outer * 0.58) * (i / max(1, pins - 1)) for i in range(pins)]
+    if pins == 1:
+        offsets = [0.0]
+
+    pin_len = r_outer * 0.34
+    # Radiating PCB traces with round terminal via pads.
+    if traces:
+        trace_len = r_outer * 1.15
+        for i, off in enumerate(offsets):
+            spread = (i - (pins - 1) / 2) * r_outer * 0.22
+            # Left (-x), top (-y), right (+x), bottom (+y) traces.
+            parts.append(
+                _iso_trace(
+                    iso,
+                    [
+                        (cx_g - r_outer - pin_len, cy_g + off),
+                        (cx_g - r_outer - trace_len * 0.65, cy_g + off),
+                        (cx_g - r_outer - trace_len, cy_g + off + spread),
+                    ],
+                    tone.accent,
+                    max(1.8, sw * 0.88),
+                    via_end=True,
+                    via_r=4.4,
+                    opacity=0.72,
+                )
+            )
+            parts.append(
+                _iso_trace(
+                    iso,
+                    [
+                        (cx_g + r_outer + pin_len, cy_g + off),
+                        (cx_g + r_outer + trace_len * 0.65, cy_g + off),
+                        (cx_g + r_outer + trace_len, cy_g + off + spread),
+                    ],
+                    tone.accent,
+                    max(1.8, sw * 0.88),
+                    via_end=True,
+                    via_r=4.4,
+                    opacity=0.72,
+                )
+            )
+            parts.append(
+                _iso_trace(
+                    iso,
+                    [
+                        (cx_g + off, cy_g - r_outer - pin_len),
+                        (cx_g + off, cy_g - r_outer - trace_len * 0.62),
+                        (cx_g + off + spread, cy_g - r_outer - trace_len),
+                    ],
+                    tone.accent,
+                    max(1.8, sw * 0.88),
+                    via_end=True,
+                    via_r=4.4,
+                    opacity=0.72,
+                )
+            )
+            parts.append(
+                _iso_trace(
+                    iso,
+                    [
+                        (cx_g + off, cy_g + r_outer + pin_len),
+                        (cx_g + off, cy_g + r_outer + trace_len * 0.62),
+                        (cx_g + off + spread, cy_g + r_outer + trace_len),
+                    ],
+                    tone.accent,
+                    max(1.8, sw * 0.88),
+                    via_end=True,
+                    via_r=4.4,
+                    opacity=0.72,
+                )
+            )
+
+    # Back pins (-x and -y sides).
+    pw = r_outer * 0.11
+    for off in offsets:
+        parts.append(
+            _iso_box(
+                iso,
+                cx_g - r_outer - pin_len,
+                cy_g + off - pw,
+                cx_g - r_outer,
+                cy_g + off + pw,
+                0.0,
+                6.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                max(1.6, sw * 0.8),
+            )
+        )
+        parts.append(
+            _iso_box(
+                iso,
+                cx_g + off - pw,
+                cy_g - r_outer - pin_len,
+                cx_g + off + pw,
+                cy_g - r_outer,
+                0.0,
+                6.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                max(1.6, sw * 0.8),
+            )
+        )
+
+    # Main chip package body + raised inner silicon die.
+    parts.append(
+        _iso_box(
+            iso,
+            cx_g - r_outer,
+            cy_g - r_outer,
+            cx_g + r_outer,
+            cy_g + r_outer,
+            0.0,
+            18.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            sw,
+        )
+    )
+    parts.append(
+        _iso_box(
+            iso,
+            cx_g - r_die,
+            cy_g - r_die,
+            cx_g + r_die,
+            cy_g + r_die,
+            18.0 * s,
+            25.0 * s,
+            die_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            sw,
+        )
+    )
+    # Crisp inner silicon reticle lines on top of die.
+    inset = r_die * 0.56
+    reticle = [
+        iso(cx_g - inset, cy_g - inset, 25.0 * s),
+        iso(cx_g + inset, cy_g - inset, 25.0 * s),
+        iso(cx_g + inset, cy_g + inset, 25.0 * s),
+        iso(cx_g - inset, cy_g + inset, 25.0 * s),
+    ]
+    parts.append(
+        _iso_poly(
+            reticle,
+            "#FFFFFF",
+            tone.accent,
+            max(1.5, sw * 0.72),
+            fill_opacity=0.45,
+            stroke_opacity=0.65,
+        )
+    )
+
+    # Front pins (+x and +y sides).
+    for off in offsets:
+        parts.append(
+            _iso_box(
+                iso,
+                cx_g + r_outer,
+                cy_g + off - pw,
+                cx_g + r_outer + pin_len,
+                cy_g + off + pw,
+                0.0,
+                6.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                max(1.6, sw * 0.8),
+            )
+        )
+        parts.append(
+            _iso_box(
+                iso,
+                cx_g + off - pw,
+                cy_g + r_outer,
+                cx_g + off + pw,
+                cy_g + r_outer + pin_len,
+                0.0,
+                6.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                max(1.6, sw * 0.8),
+            )
+        )
+    return "".join(parts)
+
+
+def _draw_compute_art(iso: Any, tone: SlabTone, s: float) -> str:
+    """Full-slab 3D isometric microchip die with extruded pins, traces, and memory blocks."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    parts = [
+        _iso_box(
+            iso,
+            -0.68,
+            -0.58,
+            -0.50,
+            -0.42,
+            0.0,
+            12.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.9,
+        ),
+        _draw_chip_assembly(iso, tone, 0.0, 0.0, 0.30, 0.19, 4, s, 2.0, traces=True),
+        _iso_box(
+            iso,
+            0.50,
+            0.42,
+            0.68,
+            0.58,
+            0.0,
+            12.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.9,
+        ),
+    ]
+    return "".join(parts)
+
+
+def _draw_guard_art(iso: Any, tone: SlabTone, s: float) -> str:
+    """3D framed isometric shield plate resting on a stepped pedestal with gate traces."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    parts: list[str] = []
+    # Subtle perimeter gate rails and corner anchor posts.
+    parts.append(
+        _iso_trace(
+            iso,
+            [(-0.70, -0.70), (0.70, -0.70), (0.70, 0.70), (-0.70, 0.70), (-0.70, -0.70)],
+            tone.accent,
+            1.6,
+            opacity=0.30,
+            dash="6 5",
+        )
+    )
+    for gx, gy in ((-0.70, -0.70), (0.70, -0.70), (0.70, 0.70), (-0.70, 0.70)):
+        parts.append(
+            _iso_box(
+                iso,
+                gx - 0.055,
+                gy - 0.055,
+                gx + 0.055,
+                gy + 0.055,
+                0.0,
+                10.0 * s,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                1.8,
+            )
+        )
+
+    # Stepped diamond pedestal.
+    parts.append(
+        _iso_box(
+            iso,
+            -0.34,
+            -0.34,
+            0.34,
+            0.34,
+            0.0,
+            8.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        )
+    )
+    parts.append(
+        _iso_box(
+            iso,
+            -0.24,
+            -0.24,
+            0.24,
+            0.24,
+            8.0 * s,
+            14.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.0,
+        )
+    )
+
+    # Upright bold 3D framed shield plate.
+    cx_p, cy_p = iso(0.0, 0.0, 14.0 * s)
+    sw_px = 50.0 * s
+    sh_px = 68.0 * s
+    shield_outer = [
+        (cx_p, cy_p - sh_px),
+        (cx_p + sw_px, cy_p - sh_px * 0.72),
+        (cx_p + sw_px * 0.90, cy_p - sh_px * 0.22),
+        (cx_p + sw_px * 0.56, cy_p + sh_px * 0.08),
+        (cx_p, cy_p + sh_px * 0.28),
+        (cx_p - sw_px * 0.56, cy_p + sh_px * 0.08),
+        (cx_p - sw_px * 0.90, cy_p - sh_px * 0.22),
+        (cx_p - sw_px, cy_p - sh_px * 0.72),
+    ]
+    shield_back = [(x + 5.0 * s, y + 3.0 * s) for x, y in shield_outer]
+    shield_inner = [
+        (cx_p + (x - cx_p) * 0.74, cy_p - sh_px * 0.34 + (y - (cy_p - sh_px * 0.34)) * 0.74)
+        for x, y in shield_outer
+    ]
+    parts.append(_iso_poly(shield_back, tone.left, tone.accent, 2.0))
+    parts.append(_iso_poly(shield_outer, white_top, tone.accent, 2.3))
+    parts.append(_iso_poly(shield_inner, tone.right, tone.accent, 1.9))
+    # Bold exclamation mark centered inside shield.
+    ex_top = cy_p - sh_px * 0.62
+    ex_bot = cy_p - sh_px * 0.16
+    parts.append(
+        f'<path d="M {cx_p:.1f} {ex_top:.1f} L {cx_p:.1f} {ex_bot:.1f}" '
+        f'stroke="{tone.accent}" stroke-width="{max(4.5, 6.2 * s):.1f}" stroke-linecap="round"/>'
+        f'<circle cx="{cx_p:.1f}" cy="{cy_p + sh_px * 0.01:.1f}" r="{max(3.2, 4.0 * s):.1f}" '
+        f'fill="{tone.accent}"/>'
+    )
+    return "".join(parts)
+
+
+def _draw_storage_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: float) -> str:
+    """Three 3D isometric stacked cylindrical datastore drums with data bands and traces."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    shade = _hex_blend(tone.left, tone.accent, 0.20)
+    r_big = max(36.0, half_w * 0.145)
+    ry_big = max(14.0, half_h * 0.15)
+    parts: list[str] = [
+        _iso_trace(
+            iso,
+            [(-0.74, -0.22), (-0.28, -0.22), (-0.28, 0.42), (-0.70, 0.42)],
+            tone.accent,
+            2.0,
+            via_start=True,
+            via_end=True,
+            opacity=0.62,
+        ),
+        _iso_trace(iso, [(0.24, 0.12), (0.72, 0.12)], tone.accent, 2.0, via_end=True, opacity=0.68),
+        _iso_trace(
+            iso,
+            [(-0.18, -0.66), (-0.18, -0.22), (0.24, -0.22), (0.24, 0.12)],
+            tone.accent,
+            2.0,
+            via_start=True,
+            opacity=0.62,
+        ),
+        _iso_cylinder(
+            iso,
+            -0.26,
+            -0.18,
+            r_big,
+            ry_big,
+            0.0,
+            56.0 * s,
+            white_top,
+            tone.left,
+            tone.accent,
+            2.1,
+            bands=3,
+            shade_fill=shade,
+        ),
+        _iso_cylinder(
+            iso,
+            0.28,
+            0.08,
+            r_big * 0.86,
+            ry_big * 0.86,
+            0.0,
+            42.0 * s,
+            white_top,
+            tone.right,
+            tone.accent,
+            2.0,
+            bands=2,
+            shade_fill=tone.left,
+        ),
+        _iso_cylinder(
+            iso,
+            -0.12,
+            0.42,
+            r_big * 0.72,
+            ry_big * 0.72,
+            0.0,
+            28.0 * s,
+            white_top,
+            tone.left,
+            tone.accent,
+            2.0,
+            bands=1,
+            shade_fill=shade,
+        ),
+    ]
+    return "".join(parts)
+
+
+def _draw_test_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: float) -> str:
+    """3D isometric verification checklist matrix with raised checkmark badge (no shield)."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.22)
+    check_accent = SLAB_TONES["mint"].accent
+    check_fill = SLAB_TONES["mint"].right
+    parts: list[str] = [
+        _iso_trace(
+            iso, [(-0.76, -0.18), (-0.54, -0.18)], tone.accent, 2.0, via_start=True, opacity=0.64
+        ),
+        _iso_trace(
+            iso, [(-0.76, 0.18), (-0.54, 0.18)], tone.accent, 2.0, via_start=True, opacity=0.64
+        ),
+        _iso_trace(
+            iso, [(0.48, -0.20), (0.74, -0.20)], check_accent, 2.1, via_end=True, opacity=0.75
+        ),
+        _iso_box(
+            iso,
+            -0.54,
+            -0.44,
+            0.48,
+            0.36,
+            0.0,
+            12.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.1,
+        ),
+    ]
+    # Three checklist rows on top of the matrix board.
+    for row_gy in (-0.25, -0.02, 0.20):
+        sq_x0, sq_x1 = -0.40, -0.22
+        parts.append(
+            _iso_box(
+                iso,
+                sq_x0,
+                row_gy - 0.075,
+                sq_x1,
+                row_gy + 0.075,
+                12.0 * s,
+                16.0 * s,
+                check_fill,
+                SLAB_TONES["mint"].left,
+                check_fill,
+                check_accent,
+                1.9,
+            )
+        )
+        c1 = iso(sq_x0 + 0.04, row_gy + 0.01, 16.5 * s)
+        c2 = iso(sq_x0 + 0.085, row_gy + 0.045, 16.5 * s)
+        c3 = iso(sq_x1 - 0.03, row_gy - 0.04, 16.5 * s)
+        parts.append(
+            f'<path d="M {_fmt_pt(c1)} L {_fmt_pt(c2)} L {_fmt_pt(c3)}" fill="none" '
+            f'stroke="{check_accent}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+        # Ruled line bars representing test assertions.
+        parts.append(
+            _iso_trace(
+                iso, [(-0.12, row_gy - 0.01), (0.32, row_gy - 0.01)], tone.accent, 3.0, opacity=0.58
+            )
+        )
+        p_bar = [iso(-0.12, row_gy - 0.01, 14.0 * s), iso(0.32, row_gy - 0.01, 14.0 * s)]
+        parts.append(
+            f'<path d="M {_fmt_pt(p_bar[0])} L {_fmt_pt(p_bar[1])}" stroke="{tone.accent}" '
+            f'stroke-opacity="0.72" stroke-width="3.2" stroke-linecap="round"/>'
+        )
+
+    # Raised 3D circular checkmark badge resting on the front-right corner.
+    r_px = max(24.0, half_w * 0.095)
+    ry_px = max(12.0, half_h * 0.145)
+    parts.append(
+        _iso_cylinder(
+            iso,
+            0.36,
+            0.30,
+            r_px,
+            ry_px,
+            0.0,
+            26.0 * s,
+            check_fill,
+            SLAB_TONES["mint"].left,
+            check_accent,
+            2.2,
+            bands=0,
+        )
+    )
+    bx, by = iso(0.36, 0.30, 26.0 * s)
+    parts.append(
+        f'<path d="M {bx - r_px * 0.42:.1f} {by + 1.0:.1f} L {bx - r_px * 0.10:.1f} {by + ry_px * 0.42:.1f} '
+        f'L {bx + r_px * 0.44:.1f} {by - ry_px * 0.34:.1f}" fill="none" stroke="{check_accent}" '
+        f'stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'
+    )
+    return "".join(parts)
+
+
+def _draw_docs_art(iso: Any, tone: SlabTone, s: float) -> str:
+    """Three layered 3D isometric blueprint sheets with geometric diagram lines."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.22)
+    parts: list[str] = [
+        _iso_trace(
+            iso, [(-0.74, -0.52), (-0.42, -0.52)], tone.accent, 1.8, via_start=True, opacity=0.48
+        ),
+        _iso_trace(iso, [(0.44, 0.50), (0.74, 0.50)], tone.accent, 1.8, via_end=True, opacity=0.48),
+        _iso_box(
+            iso,
+            -0.44,
+            -0.52,
+            0.34,
+            0.40,
+            0.0,
+            6.0 * s,
+            tone.top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.9,
+        ),
+        _iso_box(
+            iso,
+            -0.34,
+            -0.42,
+            0.44,
+            0.50,
+            6.0 * s,
+            12.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.9,
+        ),
+        _iso_box(
+            iso,
+            -0.24,
+            -0.32,
+            0.54,
+            0.60,
+            12.0 * s,
+            19.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.1,
+        ),
+    ]
+    z_top = 19.0 * s
+    # Folded corner tab mark on top sheet.
+    dog = [iso(0.36, -0.32, z_top), iso(0.54, -0.14, z_top), iso(0.36, -0.14, z_top)]
+    parts.append(_iso_poly(dog, tone.right, tone.accent, 1.8))
+    # Diagram frame + ruled lines on top sheet.
+    box_pts = [
+        iso(-0.12, -0.18, z_top),
+        iso(0.28, -0.18, z_top),
+        iso(0.28, 0.08, z_top),
+        iso(-0.12, 0.08, z_top),
+    ]
+    parts.append(_iso_poly(box_pts, tone.top, tone.accent, 1.7))
+    for gy, x1 in ((0.20, 0.40), (0.33, 0.42), (0.46, 0.28)):
+        a, b = iso(-0.12, gy, z_top), iso(x1, gy, z_top)
+        parts.append(
+            f'<path d="M {_fmt_pt(a)} L {_fmt_pt(b)}" stroke="{tone.accent}" stroke-width="2.6" stroke-linecap="round"/>'
+        )
+    return "".join(parts)
+
+
+def _draw_module_art(iso: Any, tone: SlabTone, s: float) -> str:
+    """Interlocking dual-cube 3D assembly with raised bus bars and PCB traces."""
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    parts: list[str] = [
+        _iso_trace(
+            iso, [(-0.74, -0.18), (-0.50, -0.18)], tone.accent, 2.0, via_start=True, opacity=0.66
+        ),
+        _iso_trace(iso, [(0.44, 0.18), (0.74, 0.18)], tone.accent, 2.0, via_end=True, opacity=0.66),
+        _iso_trace(
+            iso, [(-0.20, 0.56), (-0.20, 0.20)], tone.accent, 1.9, via_start=True, opacity=0.58
+        ),
+        _iso_box(
+            iso,
+            -0.52,
+            -0.38,
+            -0.06,
+            0.12,
+            0.0,
+            34.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.1,
+        ),
+        _iso_box(
+            iso,
+            -0.06,
+            -0.12,
+            0.14,
+            0.02,
+            10.0 * s,
+            18.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.9,
+        ),
+        _iso_box(
+            iso,
+            -0.06,
+            0.06,
+            0.14,
+            0.20,
+            10.0 * s,
+            18.0 * s,
+            tone.right,
+            tone.left,
+            tone.right,
+            tone.accent,
+            1.9,
+        ),
+        _iso_box(
+            iso,
+            0.12,
+            -0.08,
+            0.54,
+            0.40,
+            0.0,
+            26.0 * s,
+            white_top,
+            tone.left,
+            tone.right,
+            tone.accent,
+            2.1,
+        ),
+    ]
+    return "".join(parts)
+
+
+def _draw_role_art(
+    role: str,
+    iso: Any,
+    tone: SlabTone,
+    half_w: float,
+    half_h: float,
+    z_scale: float,
+) -> str:
+    if role == "parser":
+        return _draw_parser_art(iso, tone, half_w, half_h, z_scale)
+    if role == "router":
+        return _draw_router_art(iso, tone, z_scale)
+    if role == "compute":
+        return _draw_compute_art(iso, tone, z_scale)
+    if role == "guard":
+        return _draw_guard_art(iso, tone, z_scale)
+    if role == "storage":
+        return _draw_storage_art(iso, tone, half_w, half_h, z_scale)
+    if role == "test":
+        return _draw_test_art(iso, tone, half_w, half_h, z_scale)
+    if role == "docs":
+        return _draw_docs_art(iso, tone, z_scale)
+    return _draw_module_art(iso, tone, z_scale)
+
+
+def _draw_split_child_art(
+    role: str,
+    iso: Any,
+    tone: SlabTone,
+    cx_g: float,
+    cy_g: float,
+    half_w: float,
+    half_h: float,
+    z_scale: float,
+) -> str:
+    """Simplified bold 3D isometric sub-module scaled natively for one split half-slab."""
+    sw = 2.3
+    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    if role == "docs":
+        return (
+            _iso_box(
+                iso,
+                cx_g - 0.22,
+                cy_g - 0.30,
+                cx_g + 0.18,
+                cy_g + 0.24,
+                0.0,
+                10.0 * z_scale,
+                tone.right,
+                tone.left,
+                tone.right,
+                tone.accent,
+                sw,
+            )
+            + _iso_box(
+                iso,
+                cx_g - 0.14,
+                cy_g - 0.22,
+                cx_g + 0.24,
+                cy_g + 0.34,
+                10.0 * z_scale,
+                18.0 * z_scale,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                sw,
+            )
+            + f'<path d="M {_fmt_pt(iso(cx_g - 0.04, cy_g - 0.06, 18.5 * z_scale))} L {_fmt_pt(iso(cx_g + 0.16, cy_g - 0.06, 18.5 * z_scale))}" stroke="{tone.accent}" stroke-width="2.6" stroke-linecap="round"/>'
+            + f'<path d="M {_fmt_pt(iso(cx_g - 0.04, cy_g + 0.10, 18.5 * z_scale))} L {_fmt_pt(iso(cx_g + 0.12, cy_g + 0.10, 18.5 * z_scale))}" stroke="{tone.accent}" stroke-width="2.6" stroke-linecap="round"/>'
+        )
+    if role == "storage":
+        r_px = max(28.0, half_w * 0.115)
+        ry_px = max(12.0, half_h * 0.125)
+        return _iso_cylinder(
+            iso,
+            cx_g,
+            cy_g,
+            r_px,
+            ry_px,
+            0.0,
+            38.0 * z_scale,
+            white_top,
+            tone.left,
+            tone.accent,
+            sw,
+            bands=2,
+        )
+    if role == "router":
+        parts = [
+            _iso_trace(
+                iso,
+                [(cx_g, cy_g - 0.56), (cx_g, cy_g + 0.56)],
+                tone.accent,
+                2.2,
+                via_start=True,
+                via_end=True,
+                opacity=0.68,
+            ),
+            _iso_box(
+                iso,
+                cx_g - 0.18,
+                cy_g - 0.28,
+                cx_g - 0.02,
+                cy_g - 0.04,
+                0.0,
+                14.0 * z_scale,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                sw,
+            ),
+            _iso_box(
+                iso,
+                cx_g + 0.02,
+                cy_g + 0.04,
+                cx_g + 0.18,
+                cy_g + 0.28,
+                0.0,
+                14.0 * z_scale,
+                white_top,
+                tone.left,
+                tone.right,
+                tone.accent,
+                sw,
+            ),
+        ]
+        return "".join(parts)
+    if role == "test":
+        check_accent = SLAB_TONES["mint"].accent
+        r_px = max(24.0, half_w * 0.095)
+        ry_px = max(11.0, half_h * 0.12)
+        bx, by = iso(cx_g, cy_g, 20.0 * z_scale)
+        return (
+            _iso_cylinder(
+                iso,
+                cx_g,
+                cy_g,
+                r_px,
+                ry_px,
+                0.0,
+                20.0 * z_scale,
+                SLAB_TONES["mint"].right,
+                SLAB_TONES["mint"].left,
+                check_accent,
+                sw,
+                bands=0,
+            )
+            + f'<path d="M {bx - r_px * 0.4:.1f} {by + 1:.1f} L {bx - r_px * 0.1:.1f} {by + ry_px * 0.4:.1f} L {bx + r_px * 0.44:.1f} {by - ry_px * 0.32:.1f}" fill="none" stroke="{check_accent}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+    # Default & compute: bold twin 3D isometric microchip die with 3 pins/traces per side.
+    return _draw_chip_assembly(iso, tone, cx_g, cy_g, 0.19, 0.12, 3, z_scale * 0.9, sw, traces=True)
+
+
+def _diamond(cx: float, cy: float, half_w: float, half_h: float) -> tuple[_PT, _PT, _PT, _PT]:
     return (
         (cx, cy - half_h),
         (cx + half_w, cy),
         (cx, cy + half_h),
         (cx - half_w, cy),
     )
-
-
-def _points(points: tuple[tuple[float, float], ...]) -> str:
-    return " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
 
 
 def _prism_svg(
@@ -1596,28 +3281,178 @@ def _prism_svg(
     half_w: float,
     half_h: float,
     extrusion: float,
-    icon_scale: float,
+    z_scale: float,
+    art_scale: float,
     icon_attr: str,
+    *,
+    is_bottom: bool,
 ) -> str:
-    top, right, bottom, left = _diamond(cx, cy, half_w, half_h)
-    left_e = (left[0], left[1] + extrusion)
-    bottom_e = (bottom[0], bottom[1] + extrusion)
-    right_e = (right[0], right[1] + extrusion)
-    shadow_shape = _diamond(cx, cy + 18, half_w * 0.98, half_h * 0.98)
-    icon = _icon_svg(slab.icon_role, cx, cy, icon_scale, tone, icon_attr)
-    shadow_points = _points(shadow_shape)
+    pts = _diamond(cx, cy, half_w, half_h)
+    r_tb = min(30.0, half_h * 0.24)
+    r_lr = min(24.0, half_w * 0.07)
+    radii = (r_tb, r_lr, r_tb, r_lr)
+    top_d = _rounded_loop_d(pts, radii)
+    walls = _extrude_quad_walls(pts, radii, extrusion, tone, left_idx=3, bottom_idx=2, right_idx=1)
+
+    in_hw, in_hh = half_w * 0.895, half_h * 0.845
+    in_pts = _diamond(cx, cy, in_hw, in_hh)
+    in_radii = (r_tb * 0.72, r_lr * 0.72, r_tb * 0.72, r_lr * 0.72)
+    in_d = _rounded_loop_d(in_pts, in_radii)
+
+    shadow_opacity = "0.11" if is_bottom else "0.055"
+    shadow_dy = 26.0 if is_bottom else 16.0
+    shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 0.96, half_h * 0.94)
+    shadow_d = _rounded_loop_d(shadow_pts, radii)
+
+    iso = _make_iso(cx, cy, half_w * art_scale, half_h * art_scale, z_scale)
+    art = _draw_role_art(slab.icon_role, iso, tone, half_w * art_scale, half_h * art_scale, z_scale)
     return (
-        f'<path d="M {shadow_points.replace(" ", " L ")} Z" fill="#0A2540" '
-        f'opacity="0.11" filter="url(#slab-shadow)"/>'
-        f'<polygon points="{_points((left, bottom, bottom_e, left_e))}" fill="{tone.left}" '
-        f'stroke="{tone.accent}" stroke-opacity="0.45" stroke-width="1.5" '
-        f'stroke-linejoin="round"/>'
-        f'<polygon points="{_points((bottom, right, right_e, bottom_e))}" fill="{tone.right}" '
-        f'stroke="{tone.accent}" stroke-opacity="0.45" stroke-width="1.5" '
-        f'stroke-linejoin="round"/>'
-        f'<polygon points="{_points((top, right, bottom, left))}" fill="url(#grad-{tone.name})" '
-        f'stroke="{tone.accent}" stroke-width="2" stroke-linejoin="round"/>'
-        f"{icon}"
+        f'<path d="{shadow_d}" fill="#0A2540" opacity="{shadow_opacity}" filter="url(#slab-shadow)"/>'
+        f"{walls}"
+        f'<path d="{top_d}" fill="url(#grad-{tone.name})" stroke="{tone.accent}" '
+        f'stroke-width="2.2" stroke-linejoin="round"/>'
+        f'<path d="{in_d}" fill="#FFFFFF" fill-opacity="0.22" stroke="{tone.accent}" '
+        f'stroke-opacity="0.28" stroke-width="1.5" stroke-linejoin="round"/>'
+        f'<g {icon_attr} class="slab-icon">{art}</g>'
+    )
+
+
+def _split_slab_svg(
+    slab: Slab,
+    tone: SlabTone,
+    cx: float,
+    cy: float,
+    half_w: float,
+    half_h: float,
+    extrusion: float,
+    z_scale: float,
+    child_labels: tuple[str, str],
+    *,
+    is_bottom: bool,
+) -> str:
+    """Render two tightly paired notched isometric halves matching the full outer diamond."""
+    iso_frame = _make_iso(cx, cy, half_w, half_h, 1.0)
+    gap_g = 0.058  # ~22px channel between halves at SLAB_HALF_W = 390.
+    r_outer_tb = min(28.0, half_h * 0.22)
+    r_outer_lr = min(24.0, half_w * 0.07)
+    r_cut = 9.0
+
+    # NW half: gx in [-1, -gap_g], gy in [-1, 1] -> clockwise: top, cut_top, cut_bot, left.
+    nw_pts = (
+        iso_frame(-1.0, -1.0, 0.0),
+        iso_frame(-gap_g, -1.0, 0.0),
+        iso_frame(-gap_g, 1.0, 0.0),
+        iso_frame(-1.0, 1.0, 0.0),
+    )
+    nw_radii = (r_outer_tb, r_cut, r_cut, r_outer_lr)
+    nw_in_pts = (
+        iso_frame(-0.90, -0.84, 0.0),
+        iso_frame(-gap_g - 0.085, -0.84, 0.0),
+        iso_frame(-gap_g - 0.085, 0.84, 0.0),
+        iso_frame(-0.90, 0.84, 0.0),
+    )
+    nw_in_radii = (r_outer_tb * 0.65, r_cut * 0.65, r_cut * 0.65, r_outer_lr * 0.65)
+
+    # SE half: gx in [gap_g, 1], gy in [-1, 1] -> clockwise: cut_top, right, bottom, cut_bot.
+    se_pts = (
+        iso_frame(gap_g, -1.0, 0.0),
+        iso_frame(1.0, -1.0, 0.0),
+        iso_frame(1.0, 1.0, 0.0),
+        iso_frame(gap_g, 1.0, 0.0),
+    )
+    se_radii = (r_cut, r_outer_lr, r_outer_tb, r_cut)
+    se_in_pts = (
+        iso_frame(gap_g + 0.085, -0.84, 0.0),
+        iso_frame(0.90, -0.84, 0.0),
+        iso_frame(0.90, 0.84, 0.0),
+        iso_frame(gap_g + 0.085, 0.84, 0.0),
+    )
+    se_in_radii = (r_cut * 0.65, r_outer_lr * 0.65, r_outer_tb * 0.65, r_cut * 0.65)
+
+    # Unified soft ground shadow beneath the paired silhouette.
+    shadow_opacity = "0.10" if is_bottom else "0.055"
+    shadow_dy = 26.0 if is_bottom else 16.0
+    shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 0.96, half_h * 0.94)
+    shadow_d = _rounded_loop_d(shadow_pts, (r_outer_tb, r_outer_lr, r_outer_tb, r_outer_lr))
+
+    nw_walls = _extrude_quad_walls(
+        nw_pts, nw_radii, extrusion, tone, left_idx=3, bottom_idx=2, right_idx=1
+    )
+    se_walls = _extrude_quad_walls(
+        se_pts, se_radii, extrusion, tone, left_idx=3, bottom_idx=2, right_idx=1
+    )
+
+    art_scale = 0.90
+    iso_art = _make_iso(cx, cy, half_w * art_scale, half_h * art_scale, z_scale)
+    role_left = _icon_role_for(child_labels[0], default=slab.icon_role)
+    role_right = _icon_role_for(child_labels[1], default=slab.icon_role)
+    # Keep paired compute/wrapper dies visually symmetrical when neither child is docs/storage/test.
+    if (
+        role_left == "module"
+        and role_right == "module"
+        or "compute" in (role_left, role_right)
+        and ({"module", "parser"} & {role_left, role_right})
+    ):
+        role_left = role_right = "compute"
+    art_nw = _draw_split_child_art(
+        role_left, iso_art, tone, -0.54, 0.0, half_w * art_scale, half_h * art_scale, z_scale
+    )
+    art_se = _draw_split_child_art(
+        role_right, iso_art, tone, 0.54, 0.0, half_w * art_scale, half_h * art_scale, z_scale
+    )
+
+    # Subtle twin bus bridges joining the paired halves cleanly across the channel.
+    bridges = _iso_box(
+        iso_frame,
+        -gap_g - 0.03,
+        -0.22,
+        gap_g + 0.03,
+        -0.10,
+        -2.0,
+        5.0 * z_scale,
+        "#FFFFFF",
+        tone.left,
+        tone.right,
+        tone.accent,
+        1.8,
+    ) + _iso_box(
+        iso_frame,
+        -gap_g - 0.03,
+        0.10,
+        gap_g + 0.03,
+        0.22,
+        -2.0,
+        5.0 * z_scale,
+        "#FFFFFF",
+        tone.left,
+        tone.right,
+        tone.accent,
+        1.8,
+    )
+
+    nw_html = (
+        f'<g data-split-child data-child="{html.escape(child_labels[0])}">'
+        f"{nw_walls}"
+        f'<path d="{_rounded_loop_d(nw_pts, nw_radii)}" fill="url(#grad-{tone.name})" '
+        f'stroke="{tone.accent}" stroke-width="2.2" stroke-linejoin="round"/>'
+        f'<path d="{_rounded_loop_d(nw_in_pts, nw_in_radii)}" fill="#FFFFFF" fill-opacity="0.22" '
+        f'stroke="{tone.accent}" stroke-opacity="0.28" stroke-width="1.5" stroke-linejoin="round"/>'
+        f'<g data-icon class="slab-icon">{art_nw}</g>'
+        "</g>"
+    )
+    se_html = (
+        f'<g data-split-child data-child="{html.escape(child_labels[1])}">'
+        f"{se_walls}"
+        f'<path d="{_rounded_loop_d(se_pts, se_radii)}" fill="url(#grad-{tone.name})" '
+        f'stroke="{tone.accent}" stroke-width="2.2" stroke-linejoin="round"/>'
+        f'<path d="{_rounded_loop_d(se_in_pts, se_in_radii)}" fill="#FFFFFF" fill-opacity="0.22" '
+        f'stroke="{tone.accent}" stroke-opacity="0.28" stroke-width="1.5" stroke-linejoin="round"/>'
+        f'<g class="split-icon">{art_se}</g>'
+        "</g>"
+    )
+    return (
+        f'<path d="{shadow_d}" fill="#0A2540" opacity="{shadow_opacity}" filter="url(#slab-shadow)"/>'
+        f"{nw_html}{bridges}{se_html}"
     )
 
 
@@ -1630,19 +3465,21 @@ class _Placement:
     half_h: float
     extrusion: float
     group: str  # "stack", "left", "right"
-    children: tuple[tuple[str, float, float, float, float], ...] = ()
+    is_split: bool = False
 
 
-def _geometry(count: int) -> list[tuple[float, float]]:
-    heights = {2: 400, 3: 340, 4: 280, 5: 240, 6: 204}
-    spacings = {2: 350, 3: 219, 4: 167, 5: 135, 6: 111}
-    height = heights.get(count, 204)
-    spacing = spacings.get(count, 112)
+def _geometry(count: int) -> tuple[list[tuple[float, float]], float]:
+    heights = {2: 336.0, 3: 296.0, 4: 240.0, 5: 208.0, 6: 184.0}
+    spacings = {2: 400.0, 3: 286.0, 4: 228.0, 5: 186.0, 6: 158.0}
+    midpoints = {2: 542.0, 3: 540.0, 4: 538.0, 5: 534.0, 6: 536.0}
+    height = heights.get(count, 184.0)
+    spacing = spacings.get(count, 158.0)
+    midpoint = midpoints.get(count, 536.0)
     half_h = height / 2
     extent = (count - 1) * spacing + height + SLAB_EXTRUSION
-    top = 575 - extent / 2
+    top = midpoint - extent / 2
     center_y = top + half_h
-    return [(float(CENTER_X), center_y + index * spacing) for index in range(count)]
+    return [(float(CENTER_X), center_y + index * spacing) for index in range(count)], half_h
 
 
 def _comparison_geometry(
@@ -1650,13 +3487,13 @@ def _comparison_geometry(
 ) -> tuple[list[tuple[float, float]], list[tuple[float, float]], float, float]:
     max_count = max(left_count, right_count)
     if max_count <= 1:
-        half_h, spacing = 170.0, 0.0
+        half_h, spacing = 160.0, 0.0
     elif max_count == 2:
-        half_h, spacing = 140.0, 240.0
+        half_h, spacing = 132.0, 290.0
     else:
-        half_h, spacing = 120.0, 180.0
-    midpoint = 575 - SLAB_EXTRUSION / 2
-    half_w = 210.0
+        half_h, spacing = 112.0, 210.0
+    midpoint = 550.0 - SLAB_EXTRUSION / 2
+    half_w = 180.0
 
     def places(count: int, cx: float) -> list[tuple[float, float]]:
         if count <= 1:
@@ -1664,18 +3501,7 @@ def _comparison_geometry(
         start = midpoint - (count - 1) * spacing / 2
         return [(cx, start + index * spacing) for index in range(count)]
 
-    return places(left_count, 720.0), places(right_count, 1200.0), half_w, half_h
-
-
-def _edge_y(placement: _Placement, x: float, *, top: bool) -> float:
-    cx, cy, half_w, half_h = placement.cx, placement.cy, placement.half_w, placement.half_h
-    if x <= cx:
-        ratio = max(0.0, min(1.0, (x - (cx - half_w)) / half_w))
-    else:
-        ratio = max(0.0, min(1.0, ((cx + half_w) - x) / half_w))
-    if top:
-        return cy - half_h * ratio
-    return cy + half_h * ratio
+    return places(left_count, 760.0), places(right_count, 1160.0), half_w, half_h
 
 
 def _slab_placements(
@@ -1689,47 +3515,33 @@ def _slab_placements(
         for index in range(left_count):
             slab = slabs[index]
             cx, cy = left_places[index]
-            children = _child_geometry(slab, cx, cy, half_w, half_h)
             placements.append(
-                _Placement(slab, cx, cy, half_w, half_h, SLAB_EXTRUSION, "left", children)
+                _Placement(
+                    slab, cx, cy, half_w, half_h, SLAB_EXTRUSION, "left", len(slab.children) >= 2
+                )
             )
         for offset in range(right_count):
             slab = slabs[left_count + offset]
             cx, cy = right_places[offset]
-            children = _child_geometry(slab, cx, cy, half_w, half_h)
             placements.append(
-                _Placement(slab, cx, cy, half_w, half_h, SLAB_EXTRUSION, "right", children)
+                _Placement(
+                    slab, cx, cy, half_w, half_h, SLAB_EXTRUSION, "right", len(slab.children) >= 2
+                )
             )
         sides = [
             (index, "left" if index < left_count else "right") for index in range(len(placements))
         ]
         return placements, sides
-    geometry = _geometry(len(slabs))
-    half_h_by_count = {2: 200.0, 3: 170.0, 4: 140.0, 5: 120.0, 6: 102.0}
+    geometry, half_h = _geometry(len(slabs))
     half_w = float(SLAB_HALF_W)
-    half_h = half_h_by_count.get(len(slabs), 102.0)
     for slab, (cx, cy) in zip(slabs, geometry, strict=True):
-        children = _child_geometry(slab, cx, cy, half_w, half_h)
         placements.append(
-            _Placement(slab, cx, cy, half_w, half_h, SLAB_EXTRUSION, "stack", children)
+            _Placement(
+                slab, cx, cy, half_w, half_h, SLAB_EXTRUSION, "stack", len(slab.children) >= 2
+            )
         )
     sides = [(index, "left" if index % 2 == 0 else "right") for index in range(len(placements))]
     return placements, sides
-
-
-def _child_geometry(
-    slab: Slab, cx: float, cy: float, half_w: float, half_h: float
-) -> tuple[tuple[str, float, float, float, float], ...]:
-    if len(slab.children) < 2:
-        return ()
-    gap = 60.0 if half_w > 240 else 40.0
-    child_w = (2 * half_w - gap) / 4
-    offset = child_w + gap / 2
-    child_h = max(46.0, half_h * child_w / half_w)
-    return (
-        (slab.children[0], cx - offset, cy, child_w, child_h),
-        (slab.children[1], cx + offset, cy, child_w, child_h),
-    )
 
 
 def _lanes(placements: list[_Placement], sides: list[tuple[int, str]]) -> dict[int, float]:
@@ -1755,21 +3567,6 @@ def _lanes(placements: list[_Placement], sides: list[tuple[int, str]]) -> dict[i
         for index, value in placed:
             result[index] = value
     return result
-
-
-def _anchor_for(placement: _Placement, side: str) -> tuple[float, float]:
-    if placement.children:
-        left_child, right_child = placement.children
-        if side == "left":
-            _, cx, cy, half_w, half_h = left_child
-        else:
-            _, cx, cy, half_w, half_h = right_child
-        ax = cx - half_w * 0.65 if side == "left" else cx + half_w * 0.65
-        ay = cy - half_h * 0.35
-        return ax, ay
-    if side == "left":
-        return placement.cx - placement.half_w * 0.65, placement.cy - placement.half_h * 0.35
-    return placement.cx + placement.half_w * 0.65, placement.cy - placement.half_h * 0.35
 
 
 def _slabs_from_info(info: InfographicBrief) -> tuple[tuple[Slab, ...], bool]:
@@ -1802,37 +3599,49 @@ def render_html(info: InfographicBrief) -> str:
     placements, sides = _slab_placements(slabs, comparison)
     lanes = _lanes(placements, sides)
 
-    used_tones = {slab.tone for slab in slabs if slab.tone in SLAB_TONES}
-    for placement in placements:
-        if not used_tones:
-            used_tones.add(placement.slab.tone)
+    used_tones = {slab.tone for slab in slabs if slab.tone in SLAB_TONES} or {"sky"}
     gradient_defs = []
     for tone_name in sorted(used_tones):
         tone = SLAB_TONES[tone_name]
+        hi = _hex_blend("#FFFFFF", tone.top, 0.78)
+        lo = _hex_blend(tone.top, tone.right, 0.78)
         gradient_defs.append(
-            f'<linearGradient id="grad-{tone.name}" x1="0" y1="0" x2="1" y2="1">'
-            f'<stop offset="0%" stop-color="{tone.top}"/>'
-            f'<stop offset="100%" stop-color="{tone.right}"/>'
+            f'<linearGradient id="grad-{tone.name}" x1="0" y1="0" x2="0.85" y2="1">'
+            f'<stop offset="0%" stop-color="{hi}"/>'
+            f'<stop offset="55%" stop-color="{tone.top}"/>'
+            f'<stop offset="100%" stop-color="{lo}"/>'
             "</linearGradient>"
         )
 
     axis = (
-        '<line x1="960" y1="170" x2="960" y2="980" stroke="#CBD5E1" '
+        '<line x1="960" y1="120" x2="960" y2="990" stroke="#CBD5E1" '
         'stroke-width="2" stroke-dasharray="7 7"/>'
     )
 
     guides: list[str] = []
-    flow_arrows: list[str] = []
+    chevrons: list[str] = []
     slabs_svg: list[str] = []
     leaders_svg: list[str] = []
     callouts_html: list[str] = []
 
-    def render_placement(placement: _Placement, is_split_child: bool = False) -> str:
+    count = len(placements)
+    art_scale = 0.88 if count <= 3 else (0.80 if count == 4 else 0.72)
+
+    # Draw bottom-to-top so upper slabs overlap lower back corners cleanly.
+    for rev_idx, placement in enumerate(reversed(placements)):
+        is_bottom = rev_idx == 0
         slab = placement.slab
         tone = slab_tone(slab.tone)
-        if not placement.children:
-            icon_scale = max(0.46, (2 * placement.half_w) / 920 * 0.98)
-            return _prism_svg(
+        z_scale = min(1.0, placement.half_h / 145.0)
+        if comparison:
+            z_scale = min(0.86, placement.half_h / 160.0)
+        attrs = (
+            f'data-slab data-slab-id="{slab.id}" id="slab-{slab.id}" '
+            f'data-tone="{slab.tone}" data-icon-role="{slab.icon_role}"'
+        )
+        if placement.is_split and len(slab.children) >= 2:
+            attrs += " data-split"
+            body = _split_slab_svg(
                 slab,
                 tone,
                 placement.cx,
@@ -1840,164 +3649,131 @@ def render_html(info: InfographicBrief) -> str:
                 placement.half_w,
                 placement.half_h,
                 placement.extrusion,
-                icon_scale,
-                "data-icon",
+                z_scale,
+                (slab.children[0], slab.children[1]),
+                is_bottom=is_bottom,
             )
-        children: list[str] = []
-        for index, (child_label, cx, cy, half_w, half_h) in enumerate(placement.children):
-            child_slab = Slab(slab.id, child_label, slab.tone, slab.icon_role)
-            icon_scale = max(0.42, (2 * half_w) / 920 * 0.98)
-            attr = "data-icon" if index == 0 else 'class="split-icon"'
+        else:
             body = _prism_svg(
-                child_slab,
+                slab,
                 tone,
-                cx,
-                cy,
-                half_w,
-                half_h,
+                placement.cx,
+                placement.cy,
+                placement.half_w,
+                placement.half_h,
                 placement.extrusion,
-                icon_scale,
-                attr,
+                z_scale,
+                art_scale if not comparison else 0.84,
+                "data-icon",
+                is_bottom=is_bottom,
             )
-            children.append(
-                f'<g data-split-child data-child="{html.escape(child_label)}">{body}</g>'
-            )
-        del is_split_child
-        return "".join(children)
+        slabs_svg.append(f"<g {attrs}>{body}</g>")
 
-    # Draw bottom-to-top so upper slabs overlap lower ones with visible bevels.
-    for placement in reversed(placements):
-        slab = placement.slab
-        attrs = (
-            f'data-slab data-slab-id="{slab.id}" id="slab-{slab.id}" '
-            f'data-tone="{slab.tone}" data-icon-role="{slab.icon_role}"'
-        )
-        if placement.children:
-            attrs += " data-split"
-        slabs_svg.append(f"<g {attrs}>{render_placement(placement)}</g>")
-
-    # Structural flow connectors and split fork/merge guides.
-    def edge_y(placement: _Placement, x: float, *, top: bool) -> float:
-        if placement.children:
-            child = placement.children[0] if x <= placement.cx else placement.children[1]
-            _, cx, cy, half_w, half_h = child
-            if x <= cx:
-                ratio = max(0.0, min(1.0, (x - (cx - half_w)) / half_w))
-            else:
-                ratio = max(0.0, min(1.0, ((cx + half_w) - x) / half_w))
-            if top:
-                return cy - half_h * ratio
-            return cy + half_h * ratio
-        return _edge_y(placement, x, top=top)
-
-    def flow_between(upper: _Placement, lower: _Placement) -> list[str]:
-        if upper.children or lower.children:
-            return []
-        spacing = lower.cy - upper.cy
-        half_h = (upper.half_h + lower.half_h) / 2
-        extrusion = (upper.extrusion + lower.extrusion) / 2
-        ratio = (spacing - extrusion - 80) / (2 * half_h)
-        ratio = min(0.5, max(0.12, ratio))
-        offset = upper.half_w * (1 - ratio)
-        arrows: list[str] = []
-        for x in (upper.cx - offset, upper.cx + offset):
-            if not (
-                min(upper.cx - upper.half_w, lower.cx - lower.half_w) + 8
-                <= x
-                <= max(upper.cx + upper.half_w, lower.cx + lower.half_w) - 8
-            ):
-                continue
-            start_y = edge_y(upper, x, top=False)
-            end_y = edge_y(lower, x, top=True)
-            if end_y - start_y < 14:
-                continue
-            arrows.append(
-                f'<path d="M {x:.1f} {start_y:.1f} V {end_y:.1f}" fill="none" '
-                f'stroke="#0A2540" stroke-width="3" stroke-linecap="round" '
-                f'marker-end="url(#flow-arrow)"/>'
-            )
-        return arrows
-
+    # Subtle vertical dashed alignment guides along outer rounded left/right tangents.
     if not comparison:
         for index in range(len(placements) - 1):
             upper = placements[index]
             lower = placements[index + 1]
-            flow_arrows.extend(flow_between(upper, lower))
-            if lower.children:
-                for _child_label, cx, cy, _half_w, half_h in lower.children:
-                    prev_y = _edge_y(upper, cx, top=False)
-                    child_top = cy - half_h
-                    if prev_y < child_top - 4:
-                        guides.append(
-                            f'<path d="M {cx:.1f} {prev_y:.1f} V {child_top:.1f}" fill="none" '
-                            f'stroke="#0A2540" stroke-width="2.4" stroke-dasharray="6 5" '
-                            f'stroke-linecap="round"/>'
-                        )
-            if upper.children:
-                for _child_label, cx, cy, _half_w, half_h in upper.children:
-                    child_bottom = cy + half_h
-                    next_y = _edge_y(lower, cx, top=True)
-                    if next_y > child_bottom + 4:
-                        guides.append(
-                            f'<path d="M {cx:.1f} {child_bottom:.1f} V {next_y:.1f}" fill="none" '
-                            f'stroke="#0A2540" stroke-width="2.4" stroke-dasharray="6 5" '
-                            f'stroke-linecap="round"/>'
-                        )
-        if placements and placements[0].children:
-            first = placements[0]
-            for _child_label, cx, cy, _half_w, half_h in first.children:
-                guides.append(
-                    f'<path d="M {cx:.1f} 170 V {cy - half_h:.1f}" fill="none" '
-                    f'stroke="#0A2540" stroke-width="2.4" stroke-dasharray="6 5" '
-                    f'stroke-linecap="round"/>'
-                )
-        if len(placements) >= 2 and placements[-1].children:
-            last = placements[-1]
-            for _child_label, cx, cy, _half_w, half_h in last.children:
-                guides.append(
-                    f'<path d="M {cx:.1f} {cy + half_h:.1f} V 980" fill="none" '
-                    f'stroke="#0A2540" stroke-width="2.4" stroke-dasharray="6 5" '
-                    f'stroke-linecap="round"/>'
+            left_x = _rounded_tip_x(upper.cx, upper.cy, upper.half_w, upper.half_h, side="left")
+            right_x = _rounded_tip_x(upper.cx, upper.cy, upper.half_w, upper.half_h, side="right")
+            for x in (left_x, right_x):
+                start_y = upper.cy + upper.extrusion + 4.0
+                end_y = lower.cy - 4.0
+                if end_y - start_y > 16.0:
+                    guides.append(
+                        f'<path d="M {x:.1f} {start_y:.1f} V {end_y:.1f}" fill="none" '
+                        f'stroke="{GUIDE_COLOR}" stroke-width="2.2" stroke-dasharray="6 6" '
+                        f'stroke-linecap="round"/>'
+                    )
+            # Subtle center chevron strictly in open vertical gaps between slabs.
+            gap_top = upper.cy + upper.half_h + upper.extrusion
+            gap_bot = lower.cy - lower.half_h
+            if gap_bot - gap_top >= 24.0:
+                mid_y = (gap_top + gap_bot) * 0.5
+                chevrons.append(
+                    f'<path d="M {upper.cx - 8:.1f} {mid_y - 4:.1f} '
+                    f'L {upper.cx:.1f} {mid_y + 4:.1f} L {upper.cx + 8:.1f} {mid_y - 4:.1f}" '
+                    f'fill="none" stroke="{GUIDE_COLOR}" stroke-width="2" '
+                    f'stroke-linecap="round" stroke-linejoin="round"/>'
                 )
     else:
-        left = placements[0]
-        right = placements[-1] if placements else left
-        lx = left.cx + left.half_w
-        ly = left.cy
-        rx = right.cx - right.half_w
-        ry = right.cy
-        flow_arrows.append(
-            f'<path d="M {lx:.1f} {ly:.1f} H 960 L {rx:.1f} {ry:.1f}" fill="none" '
-            f'stroke="#0A2540" stroke-width="3" stroke-linecap="round" '
-            f'stroke-linejoin="round" marker-end="url(#flow-arrow)"/>'
+        left_group = [p for p in placements if p.group == "left"]
+        right_group = [p for p in placements if p.group == "right"]
+        left_anchor = left_group[0]
+        right_anchor = right_group[0]
+        lx = _rounded_tip_x(
+            left_anchor.cx, left_anchor.cy, left_anchor.half_w, left_anchor.half_h, side="right"
         )
-        by_group: dict[str, list[_Placement]] = {"left": [], "right": []}
-        for placement in placements:
-            by_group[placement.group].append(placement)
-        for group_placements in by_group.values():
+        rx = _rounded_tip_x(
+            right_anchor.cx,
+            right_anchor.cy,
+            right_anchor.half_w,
+            right_anchor.half_h,
+            side="left",
+        )
+        ly = left_anchor.cy
+        ry = right_anchor.cy
+        mid_x = (lx + rx) * 0.5
+        guides.append(
+            f'<path d="M {lx:.1f} {ly:.1f} H {mid_x:.1f} V {ry:.1f} H {rx:.1f}" fill="none" '
+            f'stroke="{GUIDE_COLOR}" stroke-width="2.4" stroke-linecap="round" '
+            f'stroke-linejoin="round"/>'
+        )
+        chevrons.append(
+            f'<path d="M {rx - 10:.1f} {ry - 6:.1f} L {rx - 3:.1f} {ry:.1f} '
+            f'L {rx - 10:.1f} {ry + 6:.1f}" fill="none" stroke="{GUIDE_COLOR}" '
+            f'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+        for group_placements in (left_group, right_group):
             for index in range(len(group_placements) - 1):
                 upper = group_placements[index]
                 lower = group_placements[index + 1]
-                flow_arrows.extend(flow_between(upper, lower))
+                left_x = _rounded_tip_x(upper.cx, upper.cy, upper.half_w, upper.half_h, side="left")
+                right_x = _rounded_tip_x(
+                    upper.cx, upper.cy, upper.half_w, upper.half_h, side="right"
+                )
+                for x in (left_x, right_x):
+                    start_y = upper.cy + upper.extrusion + 4.0
+                    end_y = lower.cy - 4.0
+                    if end_y - start_y > 16.0:
+                        guides.append(
+                            f'<path d="M {x:.1f} {start_y:.1f} V {end_y:.1f}" fill="none" '
+                            f'stroke="{GUIDE_COLOR}" stroke-width="2.2" stroke-dasharray="6 6" '
+                            f'stroke-linecap="round"/>'
+                        )
 
+    # Straight horizontal leader lines ending in haloed anchor dots outside rounded slab tips.
+    # A 0.8px vertical delta keeps the path strictly horizontal to the eye while keeping its
+    # SVG bounding box height > 0.5px so DOM style checks treat it as visible.
+    side_map = dict(sides)
     for index, placement in enumerate(placements):
         slab = placement.slab
         tone = slab_tone(slab.tone)
-        side = dict(sides)[index]
+        side = side_map[index]
         lane_y = lanes.get(index, placement.cy)
-        ax, ay = _anchor_for(placement, side)
+        tip_x = _rounded_tip_x(
+            placement.cx, placement.cy, placement.half_w, placement.half_h, side=side
+        )
         if side == "left":
-            leader_d = f"M {CALLOUT_LEFT_X + CALLOUT_WIDTH} {lane_y:.1f} H 485 L {ax:.1f} {ay:.1f}"
+            start_x = float(CALLOUT_LEFT_X + CALLOUT_WIDTH)
+            ax = tip_x - ANCHOR_GAP
             callout_class = "callout left"
         else:
-            leader_d = f"M {CALLOUT_RIGHT_X} {lane_y:.1f} H 1435 L {ax:.1f} {ay:.1f}"
+            start_x = float(CALLOUT_RIGHT_X)
+            ax = tip_x + ANCHOR_GAP
             callout_class = "callout right"
+        ay = placement.cy
+        if abs(lane_y - ay) <= 1.0:
+            leader_d = f"M {start_x:.1f} {ay - 0.4:.1f} L {ax:.1f} {ay + 0.4:.1f}"
+        else:
+            elbow_x = (start_x + ax) * 0.5
+            leader_d = f"M {start_x:.1f} {lane_y:.1f} H {elbow_x:.1f} V {ay:.1f} H {ax:.1f}"
         leaders_svg.append(
             f'<path data-leader="{slab.id}" data-for="{slab.id}" d="{leader_d}" fill="none" '
-            f'stroke="{tone.accent}" stroke-width="2.4" stroke-linecap="round" '
+            f'stroke="{LEADER_COLOR}" stroke-width="2.4" stroke-linecap="round" '
             f'stroke-linejoin="round"/>'
-            f'<circle data-anchor="{slab.id}" cx="{ax:.1f}" cy="{ay:.1f}" r="5" '
-            f'fill="{tone.accent}"/>'
+            f'<circle data-anchor="{slab.id}" cx="{ax:.1f}" cy="{ay:.1f}" r="{ANCHOR_RADIUS:.1f}" '
+            f'fill="{tone.accent}" stroke="#FFFFFF" stroke-width="2.5"/>'
         )
         callouts_html.append(
             f'<div class="{callout_class}" data-callout data-for="{slab.id}" '
@@ -2018,13 +3794,10 @@ def render_html(info: InfographicBrief) -> str:
         "<defs>"
         f"{''.join(gradient_defs)}"
         '<filter id="slab-shadow" x="-20%" y="-40%" width="140%" height="180%">'
-        '<feGaussianBlur stdDeviation="13"/></filter>'
-        '<marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" '
-        'markerWidth="6.5" markerHeight="6.5" orient="auto">'
-        '<path d="M 0 0 L 10 5 L 0 10 Z" fill="#0A2540"/></marker>'
+        '<feGaussianBlur stdDeviation="14"/></filter>'
         "</defs>"
-        f"<g data-graphic>{axis}{''.join(guides)}{''.join(slabs_svg)}{''.join(flow_arrows)}</g>"
-        f"<g data-leaders>{''.join(leaders_svg)}</g>"
+        f"<g data-graphic>{axis}{''.join(guides)}{''.join(slabs_svg)}{''.join(chevrons)}"
+        f"<g data-leaders>{''.join(leaders_svg)}</g></g>"
         "</svg>"
     )
     css = f"""{font_face_css()}{_S.css_root_block()}
@@ -2038,15 +3811,15 @@ body {{ color:#0A2540; font-family:var(--sans); font-feature-settings:"ss01";
   display:block }}
 .stage {{ position:absolute; left:0; top:0; width:1920px; height:1080px;
   display:block }}
-h1 {{ position:absolute; left:72px; top:64px; max-width:1500px;
-  font:700 52px/1.04 var(--sans); letter-spacing:-0.02em; color:#0A2540;
-  white-space:nowrap; font-variant-ligatures:none }}
+h1 {{ position:absolute; left:72px; top:64px; max-width:500px;
+  font:700 44px/1.12 var(--sans); letter-spacing:-0.02em; color:#0A2540;
+  white-space:normal; text-wrap:balance; font-variant-ligatures:none }}
 .callout {{ position:absolute; width:{CALLOUT_WIDTH}px;
-  font:700 24px/1.18 var(--sans); letter-spacing:-0.01em; color:#0A2540;
+  font:700 26px/1.22 var(--sans); letter-spacing:0; color:#0A2540;
   white-space:normal; overflow-wrap:normal; transform:translateY(-50%);
   font-variant-ligatures:none }}
-.callout.left {{ left:{CALLOUT_LEFT_X}px; padding-right:10px; text-align:right }}
-.callout.right {{ left:{CALLOUT_RIGHT_X}px; padding-left:10px; text-align:left }}
+.callout.left {{ left:{CALLOUT_LEFT_X}px; padding-right:16px; text-align:right }}
+.callout.right {{ left:{CALLOUT_RIGHT_X}px; padding-left:16px; text-align:left }}
 """
     callouts_joined = "".join(callouts_html)
     return (
@@ -2070,7 +3843,7 @@ def draw(info: InfographicBrief, path: Path) -> None:
           const title = document.querySelector('h1');
           if (!title) return;
           let size = parseFloat(getComputedStyle(title).fontSize);
-          while (title.scrollWidth > title.clientWidth + 1 && size > 48) {
+          while (title.getClientRects().length > 2 && size > 40) {
             size -= 1;
             title.style.fontSize = size + 'px';
           }

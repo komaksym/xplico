@@ -491,7 +491,12 @@ def test_render_html_contains_bespoke_icons_palette_and_dot_grid() -> None:
     assert 'r="1.3"' in html and "#E3E8EE" in html
     assert "#FFFFFF" in html and "#0A2540" in html
     assert "left:72px; top:64px" in html
-    assert "font:700 52px/1.04 var(--sans)" in html
+    assert "font:700 44px/1.12 var(--sans)" in html
+    assert "max-width:500px" in html
+    assert "text-wrap:balance" in html
+    assert "Q " in html and "data-anchor=" in html and 'r="5.5"' in html
+    assert 'stroke-dasharray="6 6"' in html
+    assert 'marker-end="url(#flow-arrow)"' not in html
     assert html.count("data-icon ") == 6
     for role in ("parser", "router", "guard", "storage", "test", "docs"):
         assert f'data-icon-role="{role}"' in html
@@ -518,3 +523,109 @@ def test_render_html_contains_bespoke_icons_palette_and_dot_grid() -> None:
         assert legacy not in html, legacy
     assert "http://" not in html.split("</style>", 1)[0]
     assert "https://" not in html.split("</style>", 1)[0]
+
+
+def test_multi_scene_synthesis_skips_problem_scene_and_splits_distinct_backends() -> None:
+    m = _map([_file("src/engine.py", "code", 10, 2, 12)])
+    m["title"] = "[Model] Add Qwen4 MoE"
+    board = {
+        "scenes": [
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "p0", "tone": "blue", "title": "Base shipping", "sub": "input"},
+                    {"id": "p1", "tone": "bad", "title": "Old total path", "sub": "bug"},
+                    {"id": "p2", "tone": "bad", "title": "Wrong result", "sub": "bug"},
+                ],
+                "cues": [{"do": "arrow", "from": "p0", "to": "p1"}],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "a0", "tone": "change", "title": "Parse request", "sub": "tokens"},
+                    {"id": "a1", "tone": "change", "title": "Render prompt", "sub": "render"},
+                    {"id": "a2", "tone": "change", "title": "Mirror in Rust", "sub": "mirror"},
+                ],
+                "cues": [{"do": "arrow", "from": "a0", "to": "a1"}],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "b0", "tone": "change", "title": "MoE shared path", "sub": "moe"},
+                    {"id": "b1", "tone": "change", "title": "HyperConnection", "sub": "combine"},
+                    {"id": "b2", "tone": "change", "title": "Draft shapes", "sub": "buffers"},
+                ],
+                "cues": [{"do": "arrow", "from": "b0", "to": "b1"}],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "c0", "tone": "change", "title": "Block selection", "sub": "index"},
+                    {"id": "c1", "tone": "change", "title": "NVFP4 PrimTS", "sub": "qat"},
+                    {"id": "c2", "tone": "change", "title": "HiSparse path", "sub": "sparse"},
+                ],
+                "cues": [
+                    {"do": "arrow", "from": "c0", "to": "c1"},
+                    {"do": "arrow", "from": "c1", "to": "c2", "label": "distinct backends"},
+                ],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "d0", "tone": "part", "title": "AMD QSA", "sub": "prefill"},
+                    {"id": "d1", "tone": "change", "title": "GDN decode", "sub": "kernel"},
+                    {"id": "d2", "tone": "part", "title": "Mamba plumbing", "sub": "state"},
+                ],
+                "cues": [{"do": "arrow", "from": "d0", "to": "d1"}],
+            },
+        ]
+    }
+    slabs = review_graphic.plan_slabs(m, board)
+    assert len(slabs) == 4
+    labels = [slab.label for slab in slabs]
+    assert "Old Total Path" not in labels and "Wrong Result" not in labels
+    assert "NVFP4 and HiSparse Paths" in labels
+    split = next(slab for slab in slabs if slab.children)
+    assert split.children == ("NVFP4 PrimTS", "HiSparse Path")
+    assert split.icon_role == "compute"
+    assert len({slab.tone for slab in slabs}) == 4
+
+
+def test_headline_prefers_cleaner_board_title_and_avoids_guard_shield_misuse() -> None:
+    m = _map([_file("admin.py", "code", 4, 0, 10)])
+    m["title"] = (
+        "Fixed #20151 -- Made ModelAdmin.get_deleted_objects() "
+        "check delete permissions of unregistered models."
+    )
+    board = {
+        "title": "Check delete permissions for unregistered admin models",
+        "scenes": [
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "g0", "title": "Decorator check", "sub": "inspects view", "items": []},
+                    {"id": "g1", "title": "Wrong result", "sub": "missing tax", "items": []},
+                    {"id": "g2", "title": "Permission gate", "sub": "auth denied", "items": []},
+                    {"id": "g3", "title": "Regression test", "sub": "asserts result", "items": []},
+                ],
+                "cues": [
+                    {"do": "arrow", "from": "g0", "to": "g1"},
+                    {"do": "arrow", "from": "g1", "to": "g2"},
+                    {"do": "arrow", "from": "g2", "to": "g3"},
+                ],
+            }
+        ],
+    }
+    info = review_graphic.brief(m, board, review(board, m))
+    assert info.title == "Check Delete Permissions"
+    roles = {
+        slab.label: slab.icon_role for slab in info.graphic if isinstance(slab, review_graphic.Slab)
+    }
+    assert roles["Decorator Check"] != "guard"
+    assert roles["Wrong Result"] != "guard"
+    assert roles["Permission Gate"] == "guard"
+    assert roles["Regression Test"] == "test"
+
+    async_m = _map([_file("tx.py", "code", 4, 0, 10)])
+    async_m["title"] = "Fixed #37382 -- Made @non_atomic_requests recognize async views."
+    assert review_graphic._headline(async_m, {}) == "Non Atomic Requests Async Views"
