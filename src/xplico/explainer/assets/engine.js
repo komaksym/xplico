@@ -471,7 +471,7 @@
   };
   const textW = (f, text) => measure(f.upper ? String(text || '').toUpperCase() : text, f.font) + String(text || '').length * f.ls + f.side + 6;
   // The baseline heads (124 with a subtitle, 82 without) stay the floor, so the dark look keeps its layout.
-  const groupHead = (s, g, scale = 1) => s.head || Math.round(Math.max(g.sub ? 124 : 82, HF ? Math.ceil(HF.gt.h + (g.sub ? HF.gs.h + 28 : 31)) : 0) * scale);
+  const groupHead = (s, g, scale = 1) => s.head ? Math.round(s.head * scale) : Math.round(Math.max(g.sub ? 124 : 82, HF ? Math.ceil(HF.gt.h + (g.sub ? HF.gs.h + 28 : 31)) : 0) * scale);
   const groupH = (s, g, pad = PAD, ih = IH, gap = GAP, scale = 1) => {
     const n = Math.max(1, g.items.filter(it => !it.outside).length);
     return g.row ? groupHead(s, g, scale) + ih + pad : groupHead(s, g, scale) + n * (ih + gap) - gap + pad;
@@ -535,9 +535,10 @@
         });
       }
       let gaps = need.map(() => baseGap);
+      let minTotal = sumW;
       if (list.length > 1) {
         const minGaps = need.map(n => Math.max(minGapFloor, n));
-        const minTotal = sumW + minGaps.reduce((a, b) => a + b, 0);
+        minTotal = sumW + minGaps.reduce((a, b) => a + b, 0);
         if (minTotal <= MAX_W) {
           gaps = minGaps.slice();
           if (minTotal < 1720) {
@@ -557,13 +558,14 @@
       const totalW = sumW + gaps.reduce((a, b) => a + b, 0);
       const colHs = list.map(c => c.reduce((a, g) => a + g.fh, 0) + colGapY * (c.length - 1));
       const maxH = colHs.length ? Math.max(...colHs) : 0;
-      return { list, colW, sumW, gaps, totalW, colGapY, maxH };
+      return { list, colW, sumW, gaps, totalW, minTotal, colGapY, maxH };
     };
 
     let scale = 1;
     let res = runPass(scale, false);
-    for (let iter = 0; iter < 4 && (res.totalW > MAX_W || res.maxH > MAX_H); iter++) {
-      const kW = res.totalW > 0 ? MAX_W / res.totalW : 1;
+    for (let iter = 0; iter < 4 && (res.totalW > MAX_W || res.minTotal > MAX_W || res.maxH > MAX_H); iter++) {
+      const needW = Math.max(res.totalW, res.minTotal);
+      const kW = needW > 0 ? MAX_W / needW : 1;
       const kH = res.maxH > 0 ? MAX_H / res.maxH : 1;
       scale = Math.max(0.45, scale * Math.min(kW, kH) * (iter > 0 ? 0.96 : 0.99));
       res = runPass(scale, iter >= 2);

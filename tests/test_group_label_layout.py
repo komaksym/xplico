@@ -477,9 +477,12 @@ def test_svelte_custom_host_and_restore_labels_clear_long_subtitles(tmp_path: Pa
         page.wait_for_function("window.ready === true", timeout=20000)
         page.evaluate("() => document.fonts.ready")
         page.evaluate("t => seek(t)", page.evaluate("() => window.BOARD.scenes[3].end - 0.45"))
-        scene_text = page.locator(".scene").nth(3).inner_text()
-        assert "Custom host" in scene_text
-        assert "Restore in finally" in scene_text
+        arrow_labels = page.evaluate(
+            "() => [...document.querySelectorAll('.scene')[3].querySelectorAll('.oalabel')]"
+            ".filter(e => parseFloat(e.getAttribute('opacity') || getComputedStyle(e).opacity) > 0.05)"
+            ".map(e => e.textContent.trim())"
+        )
+        assert arrow_labels == ["Custom host", "Restore in finally"]
         has_svg_ops = page.evaluate(
             "() => document.querySelectorAll('.scene')[3].querySelectorAll('[data-sorting-token]').length > 0"
         )

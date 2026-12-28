@@ -244,7 +244,11 @@ def verify_provenance(
             )
         if strict and run.get("silent_waived") is True:
             failures.append("strict mode rejects silent_waived=true; re-render with --voice kokoro")
-        for warning in run.get("layout_warnings") or []:
+        raw_warnings = run.get("layout_warnings")
+        if raw_warnings is not None and not isinstance(raw_warnings, list):
+            failures.append("run.json layout_warnings must be a list")
+            raw_warnings = []
+        for warning in raw_warnings or []:
             text = str(warning)
             if "leaves the frame" in text or "overlaps code" in text:
                 failures.append(f"layout warning in run.json: {text}")
@@ -298,7 +302,7 @@ def verify_provenance(
                     verify_media(video, out_dir / "narration.wav", float(board.get("duration", 0)))
                 except (TypeError, ValueError) as error:
                     failures.append(str(error))
-            if strict and probed is not None:
+            if strict:
                 from xplico.explainer.video_guard import check_video
 
                 guard = check_video(video, allow_silent=False)

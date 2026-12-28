@@ -344,7 +344,8 @@ def test_settled_arrow_label_collision_fails_scene(tmp_path: Path) -> None:
     page.write_text(
         html.replace(
             "</head>",
-            "<style>:root{--xplico-system-view:0}#scale .galabel{left:600px !important;top:423px !important;"
+            "<style>:root{--xplico-system-view:0}"
+            '#scale .galabel:not([style*="hidden"]){left:600px !important;top:423px !important;'
             "width:900px !important;transform:none !important}</style></head>",
             1,
         ),
@@ -732,18 +733,41 @@ def test_split_slab_missing_child_and_failed_leaders_fail_loudly(tmp_path: Path)
     clean = review_graphic.render_html(info)
     assert clean.count("data-split-child") == 2
     broken = clean.replace("data-split-child", 'data-xchild="1"', 1)
+    detached_leader = re.sub(
+        r'(<path data-leader="[^"]+" data-for="[^"]+" d=")[^"]+"',
+        r'\1M 10 10 L 40 40"',
+        clean,
+        count=1,
+    )
+    assert detached_leader != clean
+    missing_anchors = re.sub(r'<circle data-anchor="[^"]+"[^>]*/>', "", clean)
+    assert missing_anchors != clean
     path = tmp_path / "split-broken.html"
+    leader_path = tmp_path / "leader-broken.html"
+    anchor_path = tmp_path / "anchor-broken.html"
     path.write_text(broken, encoding="utf-8")
+    leader_path.write_text(detached_leader, encoding="utf-8")
+    anchor_path.write_text(missing_anchors, encoding="utf-8")
     with playwright.sync_playwright() as driver:
         browser = driver.chromium.launch(headless=True)
         try:
             messages = [finding.message for finding in module.inspect_review_html(browser, path)]
+            leader_messages = [
+                finding.message for finding in module.inspect_review_html(browser, leader_path)
+            ]
+            anchor_messages = [
+                finding.message for finding in module.inspect_review_html(browser, anchor_path)
+            ]
         finally:
             browser.close()
     assert any(
         "split slab" in message and "1 [data-split-child]" in message for message in messages
     ), messages
     assert any("at least 2 [data-split-child]" in message for message in messages), messages
+    assert any("does not attach within" in message for message in leader_messages), leader_messages
+    assert any("does not end on a circular anchor dot" in message for message in anchor_messages), (
+        anchor_messages
+    )
 
 
 def test_png_only_raster_fallback_checks_canvas_and_ocr(tmp_path: Path) -> None:

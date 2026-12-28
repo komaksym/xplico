@@ -430,24 +430,30 @@ def normalize_narration(src: Path, out: Path, cursor: float) -> None:
     """Normalize narrated 48 kHz mono WAV to -16 LUFS, TP <= -1.5 dBFS, LRA 7."""
     # Two-pass loudnorm preserves natural speech dynamics and avoids pumping.
     target = "I=-16:TP=-1.5:LRA=7"
-    measure = subprocess.run(
-        [
-            "ffmpeg",
-            "-nostdin",
-            "-hide_banner",
-            "-i",
-            str(src),
-            "-af",
-            f"loudnorm={target}:print_format=json",
-            "-f",
-            "null",
-            "-",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=_audio_timeout(cursor),
-        check=False,
-    )
+    timeout = _audio_timeout(cursor)
+    try:
+        measure = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-hide_banner",
+                "-i",
+                str(src),
+                "-af",
+                f"loudnorm={target}:print_format=json",
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RenderError(
+            f"ffmpeg loudnorm measurement stalled and did not finish within {timeout:g}s"
+        ) from error
     af = f"loudnorm={target}:linear=true"
     if measure.returncode == 0:
         match = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", measure.stderr, re.S)
@@ -1276,7 +1282,7 @@ def render(
             raise RenderError(str(error)) from error
         guard_report = check_video(
             out / "video.mp4",
-            allow_silent=allow_silent or not backend.has_audio,
+            allow_silent=allow_silent,
         )
     return Rendered(cursor, int(round(cursor * FPS)) + 1, warnings, log, guard_report)
 

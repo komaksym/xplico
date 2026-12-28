@@ -7,9 +7,11 @@ import math
 import re
 import shutil
 import subprocess
+import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import numpy as np
 
@@ -105,12 +107,15 @@ def _measure_audio(video: Path, audio_stream: dict[str, Any]) -> tuple[dict[str,
     channels = int(audio_stream.get("channels") or 1)
     sample_rate = int(audio_stream.get("sample_rate") or 0)
     bitrate = int(audio_stream.get("bit_rate") or 0)
+    codec = str(audio_stream.get("codec_name") or "")
     metrics: dict[str, Any] = {
         "codec": audio_stream.get("codec_name"),
         "sample_rate": sample_rate,
         "channels": channels,
         "bitrate_bps": bitrate,
     }
+    if codec != "aac":
+        failures.append(f"audio codec {codec or 'missing'!r} != 'aac'")
     if bitrate and bitrate < MIN_AUDIO_BITRATE_BPS:
         failures.append(
             f"audio bitrate {bitrate / 1000:.1f} kbps < {MIN_AUDIO_BITRATE_BPS / 1000:.0f} kbps"
@@ -145,15 +150,19 @@ def _measure_audio(video: Path, audio_stream: dict[str, Any]) -> tuple[dict[str,
     i_matches = _EBUR_I_RE.findall(ebur.stderr)
     tp_matches = _EBUR_TP_RE.findall(ebur.stderr)
     lufs = float(i_matches[-1]) if i_matches else -math.inf
-    tp = float(tp_matches[-1]) if tp_matches else math.inf
+    tp_raw = float(tp_matches[-1]) if tp_matches else None
     metrics["lufs"] = lufs if math.isfinite(lufs) else "-inf"
-    metrics["true_peak_dbfs"] = tp if math.isfinite(tp) else "-inf"
     if not math.isfinite(lufs) or lufs < MIN_LUFS or lufs > MAX_LUFS:
         failures.append(
             f"audio integrated loudness {lufs:.1f} LUFS outside [{MIN_LUFS:.1f}, {MAX_LUFS:.1f}]"
         )
-    if math.isfinite(tp) and tp > MAX_TRUE_PEAK_DBFS:
-        failures.append(f"audio true peak {tp:.2f} dBFS > {MAX_TRUE_PEAK_DBFS:.1f} dBFS")
+    if tp_raw is None or tp_raw == math.inf or math.isnan(tp_raw):
+        metrics["true_peak_dbfs"] = None
+        failures.append("audio true peak measurement missing or invalid")
+    else:
+        metrics["true_peak_dbfs"] = tp_raw if math.isfinite(tp_raw) else "-inf"
+        if tp_raw > MAX_TRUE_PEAK_DBFS:
+            failures.append(f"audio true peak {tp_raw:.2f} dBFS > {MAX_TRUE_PEAK_DBFS:.1f} dBFS")
 
     # Decode native-channel PCM16 to check clipped samples and 0.25s RMS activity windows.
     pcm_proc = subprocess.run(
@@ -230,6 +239,51 @@ def _measure_audio(video: Path, audio_stream: dict[str, Any]) -> tuple[dict[str,
     return metrics, failures
 
 
+def _read_exact(stream: IO[bytes], size: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < size:
+        chunk = stream.read(size - len(buf))
+        if not chunk:
+            break
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def _stream_frames(
+    cmd: list[str],
+    frame_size: int,
+    on_frame: Callable[[int, bytes], None],
+) -> tuple[int, int, str, bool]:
+    """Stream raw ffmpeg frames without buffering the full video in memory."""
+    truncated = False
+    count = 0
+    with tempfile.TemporaryFile() as err_file:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=err_file,
+        )
+        try:
+            assert proc.stdout is not None
+            while True:
+                raw = _read_exact(proc.stdout, frame_size)
+                if not raw:
+                    break
+                if len(raw) < frame_size:
+                    truncated = True
+                    break
+                on_frame(count, raw)
+                count += 1
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
+            rc = proc.wait()
+        err_file.seek(0)
+        stderr_text = err_file.read().decode("utf-8", errors="replace").strip()
+    return rc, count, stderr_text, truncated
+
+
 def _measure_visuals(
     video: Path, vstream: dict[str, Any], duration: float, *, check_motion: bool
 ) -> tuple[dict[str, Any], list[str]]:
@@ -257,8 +311,80 @@ def _measure_visuals(
     if not check_motion or width != EXPECTED_WIDTH or height != EXPECTED_HEIGHT:
         return metrics, failures
 
-    # 1 fps full-resolution RGB check for edge clipping and corrupt/solid-black frames.
-    rgb_proc = subprocess.run(
+    # Pass 1: full decoded-frame cadence check (streamed at 160x90) for decode errors,
+    # background color inference, and transient corrupt/all-black frames.
+    cw, ch = 160, 90
+    corner_step = max(1, round((fps or EXPECTED_FPS) / 3.0))
+    corner_samples: list[np.ndarray[Any, Any]] = []
+    black_indices: list[int] = []
+
+    def _handle_cadence_frame(idx: int, raw: bytes) -> None:
+        frame = np.frombuffer(raw, dtype=np.uint8).reshape(ch, cw, 3)
+        if idx % corner_step == 0:
+            corner_samples.append(frame[1:5, 1:5, :].reshape(-1, 3))
+            corner_samples.append(frame[1:5, -5:-1, :].reshape(-1, 3))
+        if float(frame.mean()) < 3.0:
+            black_indices.append(idx)
+
+    cadence_rc, cadence_count, cadence_err, cadence_truncated = _stream_frames(
+        [
+            ffmpeg,
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-i",
+            str(video),
+            "-vf",
+            f"scale={cw}:{ch}",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-",
+        ],
+        cw * ch * 3,
+        _handle_cadence_frame,
+    )
+    if cadence_rc != 0:
+        detail = cadence_err.splitlines()[-1] if cadence_err else f"exit {cadence_rc}"
+        failures.append(f"ffmpeg failed decoding video stream: {detail}")
+        return metrics, failures
+    if cadence_truncated:
+        failures.append("ffmpeg emitted truncated frame data during full-cadence decode")
+        return metrics, failures
+    if cadence_count == 0 or not corner_samples:
+        failures.append("decoded 0 frames during full-cadence check")
+        return metrics, failures
+
+    bg = np.median(np.concatenate(corner_samples, axis=0), axis=0).astype(np.int16)
+    bg_luma = float(bg.mean())
+    corrupt_ts = [round(idx / max(fps, 1.0), 2) for idx in black_indices] if bg_luma > 10.0 else []
+    metrics["corrupt_frames"] = len(corrupt_ts)
+    if corrupt_ts:
+        failures.append(f"corrupt/all-black frame(s) detected at {corrupt_ts[:6]}s")
+
+    # Pass 2: 1 fps full-resolution RGB check streamed one frame at a time for edge margins.
+    edge_clip_ts: list[int] = []
+    min_left = width
+    min_right = width
+
+    def _handle_margin_frame(idx: int, raw: bytes) -> None:
+        nonlocal min_left, min_right
+        frame = np.frombuffer(raw, dtype=np.uint8).reshape(height, width, 3)
+        stage = frame[100:820, :, :].astype(np.int16)
+        non_bg = np.max(np.abs(stage - bg), axis=2) > 24
+        xs = np.where(non_bg.any(axis=0))[0]
+        if xs.size == 0:
+            return
+        left = int(xs[0])
+        right = int(width - 1 - xs[-1])
+        min_left = min(min_left, left)
+        min_right = min(min_right, right)
+        if left < MIN_EDGE_MARGIN_PX or right < MIN_EDGE_MARGIN_PX:
+            edge_clip_ts.append(idx)
+
+    rgb_rc, frame_count, rgb_err, rgb_truncated = _stream_frames(
         [
             ffmpeg,
             "-nostdin",
@@ -274,64 +400,46 @@ def _measure_visuals(
             "rgb24",
             "-",
         ],
-        capture_output=True,
-        check=False,
+        width * height * 3,
+        _handle_margin_frame,
     )
-    if rgb_proc.returncode != 0:
-        failures.append("ffmpeg failed decoding 1fps full-resolution frames")
+    if rgb_rc != 0:
+        detail = rgb_err.splitlines()[-1] if rgb_err else f"exit {rgb_rc}"
+        failures.append(f"ffmpeg failed decoding 1fps full-resolution frames: {detail}")
         return metrics, failures
-    frame_size = width * height * 3
-    frame_count = len(rgb_proc.stdout) // frame_size
+    if rgb_truncated:
+        failures.append("ffmpeg emitted truncated 1fps full-resolution frame data")
+        return metrics, failures
     if frame_count == 0:
         failures.append("decoded 0 frames at 1fps")
         return metrics, failures
-    frames = np.frombuffer(rgb_proc.stdout[: frame_count * frame_size], dtype=np.uint8).reshape(
-        frame_count, height, width, 3
-    )
-    # Infer global background color from corner pixels across sampled frames.
-    corners = np.concatenate(
-        [
-            frames[:, 4:24, 4:24, :].reshape(-1, 3),
-            frames[:, 4:24, -24:-4, :].reshape(-1, 3),
-        ],
-        axis=0,
-    )
-    bg = np.median(corners, axis=0).astype(np.int16)
-    bg_luma = float(bg.mean())
-    edge_clip_ts: list[int] = []
-    min_left = width
-    min_right = width
-    corrupt_ts: list[int] = []
-    for idx in range(frame_count):
-        stage = frames[idx, 100:820, :, :].astype(np.int16)
-        if bg_luma > 128 and float(frames[idx].mean()) < 3.0:
-            corrupt_ts.append(idx)
-        non_bg = np.max(np.abs(stage - bg), axis=2) > 24
-        xs = np.where(non_bg.any(axis=0))[0]
-        if xs.size == 0:
-            continue
-        left = int(xs[0])
-        right = int(width - 1 - xs[-1])
-        min_left = min(min_left, left)
-        min_right = min(min_right, right)
-        if left < MIN_EDGE_MARGIN_PX or right < MIN_EDGE_MARGIN_PX:
-            edge_clip_ts.append(idx)
     metrics["min_left_margin_px"] = min_left
     metrics["min_right_margin_px"] = min_right
     metrics["edge_clip_seconds"] = len(edge_clip_ts)
-    metrics["corrupt_frames"] = len(corrupt_ts)
     if edge_clip_ts:
         sample_ts = ", ".join(f"{t}s" for t in edge_clip_ts[:6])
         failures.append(
             f"horizontal edge clipping on {len(edge_clip_ts)}s "
             f"(min L={min_left}px, R={min_right}px < {MIN_EDGE_MARGIN_PX}px; at {sample_ts})"
         )
-    if corrupt_ts:
-        failures.append(f"corrupt/all-black frame(s) detected at {corrupt_ts[:6]}s")
 
-    # 10 fps downscaled grayscale stage check for blank transitions and static holds.
+    # Pass 3: 10 fps downscaled grayscale stage check streamed frame-by-frame.
     sw, sh = 320, 180
-    gray_proc = subprocess.run(
+    bg_gray = float(round(bg_luma))
+    prev_stage: np.ndarray[Any, Any] | None = None
+    diffs_list: list[float] = []
+    blank_flags: list[bool] = []
+
+    def _handle_motion_frame(_idx: int, raw: bytes) -> None:
+        nonlocal prev_stage
+        frame = np.frombuffer(raw, dtype=np.uint8).reshape(sh, sw)
+        stage = frame[14:142, :].astype(np.float32)
+        if prev_stage is not None:
+            diffs_list.append(float(np.mean(np.abs(stage - prev_stage))))
+        prev_stage = stage
+        blank_flags.append(float(np.mean(np.abs(stage - bg_gray) > 12.0)) < BLANK_NON_BG_RATIO)
+
+    gray_rc, gcount, gray_err, gray_truncated = _stream_frames(
         [
             ffmpeg,
             "-nostdin",
@@ -347,22 +455,20 @@ def _measure_visuals(
             "gray",
             "-",
         ],
-        capture_output=True,
-        check=False,
+        sw * sh,
+        _handle_motion_frame,
     )
-    if gray_proc.returncode != 0:
-        failures.append("ffmpeg failed decoding 10fps motion frames")
+    if gray_rc != 0:
+        detail = gray_err.splitlines()[-1] if gray_err else f"exit {gray_rc}"
+        failures.append(f"ffmpeg failed decoding 10fps motion frames: {detail}")
         return metrics, failures
-    gsize = sw * sh
-    gcount = len(gray_proc.stdout) // gsize
+    if gray_truncated:
+        failures.append("ffmpeg emitted truncated 10fps motion frame data")
+        return metrics, failures
     if gcount < 2:
         failures.append("decoded fewer than 2 frames at 10fps")
         return metrics, failures
-    gframes = np.frombuffer(gray_proc.stdout[: gcount * gsize], dtype=np.uint8).reshape(
-        gcount, sh, sw
-    )
-    stages = gframes[:, 14:142, :].astype(np.float32)
-    diffs = np.mean(np.abs(stages[1:] - stages[:-1]), axis=(1, 2))
+    diffs = np.asarray(diffs_list, dtype=np.float32)
     static_flags = diffs < STATIC_DIFF_THRESHOLD
     static_ratio = float(np.mean(static_flags))
     diff_median = float(np.median(diffs))
@@ -383,8 +489,6 @@ def _measure_visuals(
     max_static_run_s = max_static_run / 10.0
 
     # Blank-stage runs (ignoring first 0.3s lead-in and final 0.3s outro tail).
-    bg_gray = float(round(bg_luma))
-    non_bg_ratios = np.mean(np.abs(stages - bg_gray) > 12.0, axis=(1, 2))
     lo_idx = min(3, gcount)
     hi_idx = max(lo_idx, gcount - 3)
     max_blank_run = 0
@@ -392,7 +496,7 @@ def _measure_visuals(
     cur_b = 0
     cur_bs = 0
     for idx in range(lo_idx, hi_idx):
-        if non_bg_ratios[idx] < BLANK_NON_BG_RATIO:
+        if blank_flags[idx]:
             if cur_b == 0:
                 cur_bs = idx
             cur_b += 1

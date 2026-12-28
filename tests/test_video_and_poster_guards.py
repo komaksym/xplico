@@ -588,7 +588,7 @@ def test_video_guard_rejects_silent_and_clipped_margin_videos(tmp_path: Path) ->
     payload = json.loads(res.stdout)
     failures = "\n".join(payload["videos"][0]["failures"])
     assert "edge clipping" in failures
-    assert "digital silence" in failures or "bitrate" in failures
+    assert "digital silence" in failures
     assert "static stage ratio" in failures
 
 
@@ -632,3 +632,444 @@ def test_silent_explain_marks_check_passed_false_and_strict_rejects_waiver(tmp_p
     )
     assert proc.returncode != 0
     assert "silent_waived" in proc.stdout
+
+
+def test_allow_silent_preview_does_not_waive_audio_backend(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xplico.explainer.video_guard import VideoGuardReport
+
+    source, ref = load_fixture("shop", tmp_path / "store")
+    seen: list[bool] = []
+
+    class FakeAudioBackend:
+        name = "kokoro"
+        has_audio = True
+
+        def say(self, text: str, out: Path) -> float:
+            del text, out
+            return 0.1
+
+    def fake_render(
+        board: dict[str, Any],
+        m: dict[str, Any],
+        facts: dict[str, Any],
+        out: Path,
+        backend: Any,
+        git_dir: str | None = None,
+        keys_only: bool = False,
+        evidence_dir: Path | str | None = None,
+        look_name: str = "stripe-editorial",
+        allow_silent: bool = False,
+    ) -> explainer_render.Rendered:
+        del board, m, facts, backend, git_dir, keys_only, evidence_dir, look_name
+        seen.append(allow_silent)
+        (out / "video.mp4").write_bytes(b"mp4")
+        report = VideoGuardReport(
+            str(out / "video.mp4"),
+            "FAIL",
+            ("digital silence",),
+            {"audio": {"waived": allow_silent}},
+            allow_silent=allow_silent,
+        )
+        return explainer_render.Rendered(3.0, 91, [], [], report)
+
+    monkeypatch.setattr("xplico.pipeline.select_voice", lambda _name: FakeAudioBackend())
+    monkeypatch.setattr(explainer_render, "render", fake_render)
+    res = run_explain(
+        source,
+        ref,
+        lambda: 0.0,
+        EligibilityPolicy(),
+        tmp_path / "out",
+        board_path=SHOP_BOARD,
+        voice="kokoro",
+        local_infographic=True,
+        allow_silent_preview=True,
+    )
+    run = json.loads(res.run_json.read_text())
+    assert seen == [False]
+    assert run["silent_waived"] is False
+    assert run["check_passed"] is False
+
+
+def test_render_does_not_auto_waive_silent_backend_in_video_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xplico.explainer.video_guard import VideoGuardReport
+
+    seen: list[bool] = []
+    m = _minimal_map()
+    board: dict[str, Any] = {
+        "scenes": [
+            {
+                "type": "title",
+                "say": ["Hello."],
+                "cite": [{"line": "app.py:1", "match": "parse_input"}],
+            }
+        ]
+    }
+    facts = verify_board(board, m)
+    monkeypatch.setattr(explainer_render, "check_tools", lambda need_video=True: None)
+    monkeypatch.setattr(explainer_render, "silence", lambda cursor, out: out.write_bytes(b"wav"))
+    monkeypatch.setattr(
+        explainer_render,
+        "record",
+        lambda board, out, narration, cursor, theme, keys_only=False: (
+            (out / "video.mp4").write_bytes(b"mp4") and [] or []
+        ),
+    )
+    monkeypatch.setattr(explainer_render, "verify_media", lambda video, narration, cursor: None)
+
+    def fake_check_video(video: Path, *, allow_silent: bool = False) -> VideoGuardReport:
+        seen.append(allow_silent)
+        return VideoGuardReport(str(video), "FAIL", ("silent",), {}, allow_silent=allow_silent)
+
+    monkeypatch.setattr(explainer_render, "check_video", fake_check_video)
+    rendered = explainer_render.render(board, m, facts, tmp_path, NoneBackend(), keys_only=False)
+    assert seen == [False]
+    assert rendered.video_guard is not None
+    assert rendered.video_guard.allow_silent is False
+
+
+def test_normalize_narration_timeout_raises_render_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def raise_timeout(*_args: Any, **_kwargs: Any) -> Any:
+        raise subprocess.TimeoutExpired(cmd="ffmpeg", timeout=1.0)
+
+    monkeypatch.setattr(explainer_render.subprocess, "run", raise_timeout)
+    with pytest.raises(explainer_render.RenderError, match="loudnorm measurement stalled"):
+        explainer_render.normalize_narration(tmp_path / "in.wav", tmp_path / "out.wav", 2.0)
+
+
+@pytest.mark.parametrize("bad_col", [3.5, "1", True])
+def test_check_rejects_non_integer_group_col(bad_col: Any) -> None:
+    m = _minimal_map()
+    board: dict[str, Any] = {
+        "scenes": [
+            {"type": "title", "say": ["Bad col."]},
+            {
+                "type": "groups",
+                "cite": [{"line": "app.py:1", "match": "parse_input"}],
+                "groups": [
+                    {
+                        "id": "g0",
+                        "col": bad_col,
+                        "title": "A",
+                        "sub": "a",
+                        "items": [{"id": "i0", "text": "parse_input"}],
+                    }
+                ],
+                "say": ["Invalid column."],
+                "cues": [],
+            },
+        ]
+    }
+    with pytest.raises(SystemExit, match="invalid col"):
+        verify_board(board, m)
+
+
+def test_check_rejects_four_explicit_x_columns_and_pytest_bullet_headings() -> None:
+    m = _minimal_map()
+    explicit_four: dict[str, Any] = {
+        "scenes": [
+            {"type": "title", "say": ["Explicit x."]},
+            {
+                "type": "groups",
+                "cite": [
+                    {"line": "app.py:1", "match": "parse_input"},
+                    {"line": "app.py:2", "match": "route_call"},
+                    {"line": "app.py:3", "match": "save_state"},
+                    {"line": "app.py:4", "match": "check_gate"},
+                ],
+                "groups": [
+                    {
+                        "id": f"g{idx}",
+                        "x": 100 + idx * 420,
+                        "title": f"G{idx}",
+                        "sub": "s",
+                        "items": [{"id": f"i{idx}", "text": name}],
+                    }
+                    for idx, name in enumerate(
+                        ("parse_input", "route_call", "save_state", "check_gate")
+                    )
+                ],
+                "say": ["Too many columns."],
+                "cues": [],
+            },
+        ]
+    }
+    with pytest.raises(SystemExit, match="explicit x positions"):
+        verify_board(explicit_four, m)
+
+    for heading in ("pytest results", "testing status"):
+        board: dict[str, Any] = {
+            "scenes": [
+                {"type": "title", "say": ["Bullets."]},
+                {
+                    "type": "list",
+                    "heading": heading,
+                    "mark": "\u2022",
+                    "items": [{"id": "t0", "text": "test_parse_input", "cite": "test_app.py:1"}],
+                    "cite": [{"line": "app.py:1", "match": "parse_input"}],
+                    "say": ["Check heading."],
+                    "cues": [{"at": [0, 0.05], "do": "items"}],
+                },
+            ]
+        }
+        with pytest.raises(SystemExit, match="checkmarks"):
+            verify_board(board, m)
+
+
+def test_provenance_strict_runs_video_guard_without_probe_and_validates_warnings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib.util
+
+    from xplico.explainer import video_guard
+
+    spec = importlib.util.spec_from_file_location("verify_explainer_provenance", VERIFY_PROVENANCE)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+
+    out = tmp_path / "run"
+    out.mkdir()
+    (out / "video.mp4").write_bytes(b"video")
+    (out / "board.json").write_text(json.dumps({"scenes": []}), encoding="utf-8")
+    (out / "page.html").write_text('<html data-look="stripe-editorial"></html>', encoding="utf-8")
+    (out / "run.json").write_text(
+        json.dumps(
+            {
+                "check_passed": True,
+                "look": "stripe-editorial",
+                "voice": "kokoro",
+                "layout_warnings": "leaves the frame",
+                "artifacts": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    called: list[bool] = []
+
+    def fake_guard(video: Path, *, allow_silent: bool = False) -> Any:
+        called.append(allow_silent)
+        return video_guard.VideoGuardReport(str(video), "FAIL", ("bad stream",), {}, allow_silent)
+
+    monkeypatch.setattr(video_guard, "check_video", fake_guard)
+    result = mod.verify_provenance(out, strict=True, duration_probe=lambda _p: None)
+    assert called == [False]
+    assert any("layout_warnings must be a list" in f for f in result.failures)
+    assert any("video_guard: bad stream" in f for f in result.failures)
+
+
+def test_poster_guard_checks_png_crc_per_slab_icons_dot_grid_and_anchors(tmp_path: Path) -> None:
+    # Truncated PNG with valid signature must fail.
+    bad_png = tmp_path / "truncated.png"
+    bad_png.write_bytes(poster_guard.PNG_SIGNATURE + b"\x00" * 24)
+    info = InfographicBrief(
+        "Route Request Flow",
+        (
+            BriefLine("headline", "Route Request Flow"),
+            BriefLine("node", "Input Parser"),
+            BriefLine("node", "State Store"),
+        ),
+        (Relation("Input Parser", "State Store", "flow"),),
+        mode="review",
+    )
+    valid_html = review_graphic.render_html(info)
+    failures = poster_guard.validate_review_poster(_valid_brief_dict(), valid_html, bad_png)
+    assert any("not a valid PNG" in f for f in failures), failures
+
+    # Per-slab icon validation rejects [2, 0] even when total icon count equals slab count.
+    uneven_html = (
+        "<html><body><div data-graphic><svg>"
+        '<defs><pattern id="dot-grid-pattern" width="24" height="24">'
+        '<circle cx="12" cy="12" r="1.3"/></pattern></defs>'
+        "<g data-slab><g data-icon></g><g data-icon></g></g>"
+        "<g data-slab></g>"
+        "</svg></div></body></html>"
+    )
+    uneven_failures = poster_guard.validate_review_html_source(uneven_html)
+    assert any("per-slab counts: [2, 0]" in f for f in uneven_failures), uneven_failures
+
+    # Unused dot-grid pattern and missing anchor dots fail DOM validation.
+    dom_metrics: dict[str, Any] = {
+        "wordCount": 6,
+        "visibleText": "Route Request Flow Input Parser State Store",
+        "textRects": [],
+        "slabs": [
+            {
+                "id": "s1",
+                "domId": "slab-s1",
+                "icons": 1,
+                "rect": {"x": 500, "y": 200, "w": 900, "h": 300},
+            },
+            {
+                "id": "s2",
+                "domId": "slab-s2",
+                "icons": 1,
+                "rect": {"x": 500, "y": 500, "w": 900, "h": 300},
+            },
+        ],
+        "iconsTotal": 2,
+        "graphicRect": {"x": 500, "y": 200, "w": 900, "h": 600},
+        "dotGrid": {"hasPattern": True, "width": 24, "height": 24, "dotR": 1.3, "used": False},
+        "bodyBg": "rgb(255, 255, 255)",
+        "callouts": [
+            {
+                "index": 0,
+                "text": "Input Parser",
+                "words": 2,
+                "target": "s1",
+                "rect": {"x": 200, "y": 320, "w": 180, "h": 40},
+            }
+        ],
+        "leaders": [
+            {
+                "dataFor": "s1",
+                "dataLeader": "s1",
+                "start": {"x": 380, "y": 340},
+                "end": {"x": 500, "y": 340},
+            }
+        ],
+        "anchors": [],
+    }
+    dom_failures = poster_guard.validate_review_dom_metrics(dom_metrics)
+    assert any("dot-grid" in f for f in dom_failures), dom_failures
+    assert any("circular anchor dot" in f for f in dom_failures), dom_failures
+
+
+def test_video_guard_audio_codec_true_peak_and_transient_black_frame(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xplico.explainer import video_guard
+
+    # Non-AAC codec and missing/positive-inf true peak must fail closed; -inf stays allowed.
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[Any]:
+        if "ebur128=peak=true" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, "", "  I: -16.0 LUFS\n")
+        return subprocess.CompletedProcess(cmd, 0, b"\x01\x00" * 48000, b"")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(video_guard.subprocess, "run", fake_run)
+        _metrics, afails = video_guard._measure_audio(
+            tmp_path / "dummy.mp4",
+            {"codec_name": "mp3", "sample_rate": "48000", "channels": 1, "bit_rate": "128000"},
+        )
+    assert any("audio codec 'mp3' != 'aac'" in f for f in afails), afails
+    assert any("true peak measurement missing or invalid" in f for f in afails), afails
+
+    def fake_run_neg_inf(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[Any]:
+        if "ebur128=peak=true" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, "", "  I: -16.0 LUFS\n  Peak: -inf dBFS\n")
+        return subprocess.CompletedProcess(cmd, 0, b"\x01\x00" * 48000, b"")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(video_guard.subprocess, "run", fake_run_neg_inf)
+        nmetrics, nfails = video_guard._measure_audio(
+            tmp_path / "dummy.mp4",
+            {"codec_name": "aac", "sample_rate": "48000", "channels": 1, "bit_rate": "128000"},
+        )
+    assert nmetrics["true_peak_dbfs"] == "-inf"
+    assert not any("true peak" in f for f in nfails), nfails
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg required")
+    transient = tmp_path / "transient-black.mp4"
+    # Single solid-black frame at index 15 (t=0.5s), strictly between 1s ticks.
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=1920x1080:r=30:d=3",
+            "-vf",
+            "drawbox=x=0:y=0:w=1920:h=1080:color=black:t=fill:enable='eq(n,15)'",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(transient),
+        ],
+        check=True,
+    )
+    report = check_video(transient, allow_silent=True)
+    assert report.passed is False
+    assert any("corrupt/all-black frame(s) detected" in f for f in report.failures), report.failures
+    assert any("0.5" in f for f in report.failures), report.failures
+
+
+def test_check_motion_fails_on_unreadable_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("check_motion", CHECK_MOTION)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+
+    good = tmp_path / "render" / "video.mp4"
+    good.parent.mkdir()
+    good.write_bytes(b"mp4")
+
+    def fake_walk(top: Path, onerror: Any = None, **_kwargs: Any) -> Any:
+        if onerror is not None:
+            onerror(PermissionError(13, "Permission denied", str(top / "locked")))
+        yield str(good.parent), [], ["video.mp4"]
+
+    monkeypatch.setattr(mod.os, "walk", fake_walk)
+    videos, errors = mod.discover_videos_with_errors([tmp_path])
+    assert videos == [good]
+    assert len(errors) == 1
+    assert "locked" in errors[0]
+
+    monkeypatch.setattr(
+        mod,
+        "check_video",
+        lambda path, allow_silent=False: type(
+            "R",
+            (),
+            {
+                "passed": True,
+                "as_dict": lambda self: {"status": "PASS", "path": str(path), "failures": []},
+            },
+        )(),
+    )
+    assert mod.main(["--json", str(tmp_path)]) == 1
+
+
+def test_check_artifact_style_skips_raster_guard_for_non_review_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib.util
+
+    style_path = REPO / "scripts" / "check_artifact_style.py"
+    spec = importlib.util.spec_from_file_location("check_artifact_style_guard_test", style_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+
+    info_dir = tmp_path / "infographic"
+    info_dir.mkdir()
+    (info_dir / "brief.json").write_text(json.dumps({"mode": "panel"}), encoding="utf-8")
+    (tmp_path / "infographic.png").write_bytes(b"png")
+    called = False
+
+    def fail_if_called(_png: Path) -> list[Any]:
+        nonlocal called
+        called = True
+        return []
+
+    monkeypatch.setattr(mod, "_raster_style_findings", fail_if_called)
+    assert mod._style_findings(None, tmp_path) == []
+    assert called is False

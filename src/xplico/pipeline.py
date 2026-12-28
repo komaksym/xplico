@@ -385,7 +385,7 @@ def run_explain(
                 if evidence is not None and map_path is not None
                 else None,
                 look_name=look_name,
-                allow_silent=allow_silent_preview,
+                allow_silent=allow_silent_preview and not backend.has_audio,
             )
             board_out = out_dir / "board.json"
             (work / "board.json").write_text(json.dumps(board, indent=2, sort_keys=True))

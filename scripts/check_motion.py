@@ -2,8 +2,9 @@
 """Check explainer video.mp4 files for audio, margin, blank-gap, and motion drift.
 
 Accepts one or more video files or render directories (recursively discovering
-``video.mp4`` files). Exit 0 prints a JSON PASS report; exit 1 names every
-failed metric and timestamp.
+``video.mp4`` files). By default, prints human-readable lines; pass ``--json``
+to emit a JSON report. Exit 0 passes; exit 1 names every failed metric,
+timestamp, or discovery error.
 """
 
 from __future__ import annotations
@@ -22,9 +23,14 @@ if str(REPO_SRC) not in sys.path:
 from xplico.explainer.video_guard import check_video  # noqa: E402
 
 
-def discover_videos(paths: list[Path]) -> list[Path]:
+def discover_videos_with_errors(paths: list[Path]) -> tuple[list[Path], list[str]]:
     found: list[Path] = []
+    errors: list[str] = []
     seen: set[Path] = set()
+
+    def _on_walk_error(exc: OSError) -> None:
+        errors.append(f"cannot read directory {exc.filename or '?'}: {exc.strerror or exc}")
+
     for raw in paths:
         if raw.is_file() and raw.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm"}:
             resolved = raw.resolve()
@@ -34,7 +40,7 @@ def discover_videos(paths: list[Path]) -> list[Path]:
             continue
         if not raw.is_dir():
             continue
-        for dirpath, dirnames, filenames in os.walk(raw):
+        for dirpath, dirnames, filenames in os.walk(raw, onerror=_on_walk_error):
             dirnames[:] = sorted(
                 name
                 for name in dirnames
@@ -47,7 +53,12 @@ def discover_videos(paths: list[Path]) -> list[Path]:
                 if resolved not in seen:
                     seen.add(resolved)
                     found.append(video)
-    return sorted(found, key=lambda p: p.as_posix())
+    return sorted(found, key=lambda p: p.as_posix()), errors
+
+
+def discover_videos(paths: list[Path]) -> list[Path]:
+    videos, _errors = discover_videos_with_errors(paths)
+    return videos
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,23 +79,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    videos = discover_videos(args.paths)
+    videos, discovery_errors = discover_videos_with_errors(args.paths)
     if not videos:
         message = "no video.mp4 files found under: " + ", ".join(str(p) for p in args.paths)
         if args.json:
-            print(
-                json.dumps(
-                    {
-                        "status": "FAIL",
-                        "summary": {"total": 0, "passed": 0, "failed": 0},
-                        "videos": [],
-                        "error": message,
-                    },
-                    indent=2,
-                )
-            )
+            payload: dict[str, Any] = {
+                "status": "FAIL",
+                "summary": {"total": 0, "passed": 0, "failed": 0},
+                "videos": [],
+                "error": message,
+            }
+            if discovery_errors:
+                payload["errors"] = discovery_errors
+            print(json.dumps(payload, indent=2))
         else:
             print(f"FAIL: {message}", file=sys.stderr)
+            for err in discovery_errors:
+                print(f"  - {err}", file=sys.stderr)
         return 1
 
     reports: list[dict[str, Any]] = []
@@ -96,24 +107,25 @@ def main(argv: list[str] | None = None) -> int:
             failed += 1
 
     passed = len(reports) - failed
+    ok = failed == 0 and not discovery_errors
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "status": "PASS" if failed == 0 else "FAIL",
-                    "summary": {"total": len(reports), "passed": passed, "failed": failed},
-                    "videos": reports,
-                },
-                indent=2,
-            )
-        )
+        result: dict[str, Any] = {
+            "status": "PASS" if ok else "FAIL",
+            "summary": {"total": len(reports), "passed": passed, "failed": failed},
+            "videos": reports,
+        }
+        if discovery_errors:
+            result["errors"] = discovery_errors
+        print(json.dumps(result, indent=2))
     else:
         for item in reports:
             print(f"{item['status']} {item['path']}")
             for failure in item["failures"]:
                 print(f"  - {failure}")
+        for err in discovery_errors:
+            print(f"FAIL {err}")
         print(f"{passed} passed, {failed} failed")
-    return 0 if failed == 0 else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

@@ -5,6 +5,8 @@ from __future__ import annotations
 import html
 import math
 import re
+import struct
+import zlib
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -193,7 +195,8 @@ class _ReviewHtmlScanner(HTMLParser):
         self.slab_count = 0
         self.icon_count = 0
         self.slab_icons: list[int] = []
-        self.slab_depth = 0
+        self.g_depth = 0
+        self.slab_stack: list[int] = []
         self.callout_count = 0
         self.leader_count = 0
         self.dot_pattern = False
@@ -218,15 +221,17 @@ class _ReviewHtmlScanner(HTMLParser):
         for cls in classes:
             if cls in self._banned_cls_names:
                 self.banned_classes.setdefault(self._banned_cls_names[cls], cls)
+        if low == "g":
+            self.g_depth += 1
         if "data-graphic" in attr_map:
             self.graphic_count += 1
         if "data-slab" in attr_map:
             self.slab_count += 1
             self.slab_icons.append(0)
-            self.slab_depth += 1
+            self.slab_stack.append(self.g_depth if low == "g" else -1)
         if "data-icon" in attr_map:
             self.icon_count += 1
-            if self.slab_depth > 0 and self.slab_icons:
+            if self.slab_stack:
                 self.slab_icons[-1] += 1
         if "data-callout" in attr_map:
             self.callout_count += 1
@@ -239,8 +244,11 @@ class _ReviewHtmlScanner(HTMLParser):
         low = tag.lower()
         if low in {"script", "style", "template", "noscript", "head"} and self.in_ignored > 0:
             self.in_ignored -= 1
-        if low == "g" and self.slab_depth > 0:
-            self.slab_depth -= 1
+        if low == "g":
+            if self.slab_stack and self.slab_stack[-1] == self.g_depth:
+                self.slab_stack.pop()
+            if self.g_depth > 0:
+                self.g_depth -= 1
 
     def handle_data(self, data: str) -> None:
         if self.in_ignored > 0:
@@ -268,10 +276,10 @@ def validate_review_html_source(html_text: str) -> list[str]:
             f"review poster needs {MIN_SLABS} to {MAX_SLABS} [data-slab] prisms "
             f"(found {scanner.slab_count})"
         )
-    if scanner.icon_count != scanner.slab_count:
+    if scanner.icon_count != scanner.slab_count or any(count != 1 for count in scanner.slab_icons):
         findings.append(
             f"review poster needs one [data-icon] per slab ({scanner.icon_count} icons for "
-            f"{scanner.slab_count} slabs)"
+            f"{scanner.slab_count} slabs; per-slab counts: {scanner.slab_icons})"
         )
     if scanner.leader_count < scanner.callout_count:
         findings.append(
@@ -380,6 +388,7 @@ def validate_review_dom_metrics(data: dict[str, Any]) -> list[str]:
     dot_grid: dict[str, Any] = dot_grid_raw if isinstance(dot_grid_raw, dict) else {}
     if not (
         dot_grid.get("hasPattern")
+        and dot_grid.get("used")
         and abs(float(dot_grid.get("width", 0)) - 24) <= 0.5
         and abs(float(dot_grid.get("height", 0)) - 24) <= 0.5
         and abs(float(dot_grid.get("dotR", 0)) - 1.3) <= 0.2
@@ -534,11 +543,42 @@ def validate_review_dom_metrics(data: dict[str, Any]) -> list[str]:
                 f"leader for callout {text!r} does not attach within "
                 f"{ATTACH_TOLERANCE_PX:g}px of the callout and slab"
             )
-        if anchors and not anchor_ok:
+        if not anchor_ok:
             findings.append(
                 f"leader for callout {text!r} does not end on a circular anchor dot (r=5)"
             )
     return findings
+
+
+def _is_valid_png(data: bytes) -> bool:
+    if len(data) < 8 or data[:8] != PNG_SIGNATURE:
+        return False
+    offset = 8
+    seen_ihdr = False
+    seen_idat = False
+    while offset + 12 <= len(data):
+        length = struct.unpack(">I", data[offset : offset + 4])[0]
+        kind = data[offset + 4 : offset + 8]
+        end = offset + 12 + length
+        if end > len(data):
+            return False
+        payload = data[offset + 8 : offset + 8 + length]
+        crc = struct.unpack(">I", data[end - 4 : end])[0]
+        if zlib.crc32(kind + payload) & 0xFFFFFFFF != crc:
+            return False
+        if not seen_ihdr:
+            if kind != b"IHDR" or length != 13:
+                return False
+            width, height = struct.unpack(">II", payload[:8])
+            if width <= 0 or height <= 0:
+                return False
+            seen_ihdr = True
+        elif kind == b"IDAT":
+            seen_idat = True
+        elif kind == b"IEND":
+            return length == 0 and seen_idat and end == len(data)
+        offset = end
+    return False
 
 
 def validate_review_poster(
@@ -552,6 +592,12 @@ def validate_review_poster(
     if png_path is not None:
         if not png_path.is_file() or png_path.stat().st_size == 0:
             findings.append(f"review poster PNG is missing or empty: {png_path}")
-        elif png_path.read_bytes()[:8] != PNG_SIGNATURE:
-            findings.append(f"review poster file is not a valid PNG: {png_path}")
+        else:
+            try:
+                raw = png_path.read_bytes()
+            except OSError:
+                findings.append(f"review poster file is unreadable: {png_path}")
+            else:
+                if not _is_valid_png(raw):
+                    findings.append(f"review poster file is not a valid PNG: {png_path}")
     return findings

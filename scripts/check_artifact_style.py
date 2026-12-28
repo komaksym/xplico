@@ -1012,7 +1012,7 @@ def _style_findings(browser: Any, render_dir: Path) -> list[Finding]:
             )
         )
     png = render_dir / "infographic.png"
-    if png.is_file() and png.stat().st_size > 0:
+    if review_mode and png.is_file() and png.stat().st_size > 0:
         findings.extend(_raster_style_findings(png))
     return findings
 

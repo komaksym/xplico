@@ -371,16 +371,26 @@ def test_no_system_view_and_max_seconds_are_recorded_waivers(tmp_path: Path) -> 
     assert _receipt(result)["system_view"] is False
 
 
-def test_strict_passes_a_clean_run(tmp_path: Path) -> None:
+def test_strict_passes_a_clean_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from xplico.explainer import video_guard
+
+    module = _load_module()
     out = _make_explainer(tmp_path / "out")
+    called: list[bool] = []
 
-    result = _run_verifier(str(out), "--strict")
+    def fake_guard(video: Path, *, allow_silent: bool = False) -> video_guard.VideoGuardReport:
+        called.append(allow_silent)
+        return video_guard.VideoGuardReport(str(video), "PASS", (), {}, allow_silent=allow_silent)
 
-    assert result.returncode == 0, result.stdout + result.stderr
-    receipt = _receipt(result)
-    assert receipt["waivers"] == []
-    assert receipt["diff_scenes"] == 0
-    assert receipt["system_view"] is True
+    monkeypatch.setattr(video_guard, "check_video", fake_guard)
+    monkeypatch.setattr("xplico.explainer.media.verify_media", lambda *_args: None)
+    result = module.verify_provenance(out, strict=True, duration_probe=lambda _p: 108.0)
+
+    assert result.status == "PASS", result.failures
+    assert called == [False]
+    assert result.waivers == ()
+    assert result.diff_scenes == 0
+    assert result.system_view is True
 
 
 def test_check_passed_false_rejected(tmp_path: Path) -> None:

@@ -168,7 +168,7 @@ def test_overview_omits_group_item_prose_and_still_passes_ocr(tmp_path: Path) ->
     board = {"scenes": [scene]}
     source = {"title": "Reject a zero suffix", "files": []}
     info = review_graphic.brief(source, board, review(board, source))
-    assert all(line.role in ("headline", "node") for line in info.lines)
+    assert [line.role for line in info.lines] == ["headline", "node", "node"]
     text = "\n".join(line.text for line in info.lines)
     assert "bytes=-0" not in text
     assert "Range" not in text
