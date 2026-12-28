@@ -136,6 +136,17 @@ def test_group_columns_share_one_top_and_pills_keep_a_consistent_surface(
 ) -> None:
     playwright = pytest.importorskip("playwright.sync_api")
     m, board = _sample()
+    # A diff scene opts the board out of compact System View so MAKERS.groups DOM layout runs.
+    board["scenes"].append(
+        {
+            "type": "diff",
+            "file": PATH,
+            "label": "Line change",
+            "lines": [{"ref": "1", "step": 1}],
+            "say": ["One changed line."],
+            "cues": [{"at": [0, 0.1], "do": "step", "n": 1}],
+        }
+    )
     facts = verify_board(board, m)
     out = tmp_path / "groups"
     render(board, m, facts, out, NoneBackend(), None, keys_only=True, look_name="stripe-editorial")
@@ -156,7 +167,8 @@ def test_group_columns_share_one_top_and_pills_keep_a_consistent_surface(
             return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};
           };
           const groups = [...scene.querySelectorAll('.grp')].map((el) => ({
-            top: el.getBoundingClientRect().top,
+            // Layout top ignores the active System View focus scale(1.025) lift.
+            top: el.offsetTop,
             box: rect(el),
             title: rect(el.querySelector('.gt')),
             sub: rect(el.querySelector('.gs')),

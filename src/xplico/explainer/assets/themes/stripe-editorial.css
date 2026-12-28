@@ -33,7 +33,6 @@
 }
 .pill {
   z-index: 3;
-  background: var(--canvas);
   color: var(--ink);
 }
 .pill.slot {

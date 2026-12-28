@@ -60,7 +60,7 @@ def test_engine_css_uses_editorial_font_tokens_not_fallback_families() -> None:
     title = re.search(r"\.ptitle\s*\{([^}]*)\}", engine)
     assert title is not None
     assert "var(--sans)" in title.group(1)
-    assert re.search(r"font:\s*300\s+", title.group(1))
+    assert re.search(r"font:\s*600\s+", title.group(1))
 
 
 def test_player_page_and_review_graphic_embed_offline_fonts(tmp_path: Path) -> None:
@@ -157,7 +157,7 @@ def test_player_and_page_render_custom_loaded_fonts_offline(tmp_path: Path) -> N
 
                 if name == "player.html":
                     title_sel, mono_sel = ".ptitle span span", ".eheader"
-                    expected = {"fontWeight": "300", "transform": "none"}
+                    expected = {"fontWeight": "600", "transform": "none"}
                     title = page.locator(".ptitle").evaluate(
                         "el => ({family: getComputedStyle(el).fontFamily, "
                         "weight: getComputedStyle(el).fontWeight})"
@@ -168,6 +168,7 @@ def test_player_and_page_render_custom_loaded_fonts_offline(tmp_path: Path) -> N
                     assert expected["transform"] == kicker
                 else:
                     title_sel, mono_sel = ".pg-head h1", ".pg-head code"
+                    expected = {"fontWeight": "300"}
                     title = page.locator(".pg-head h1").evaluate(
                         "el => ({family: getComputedStyle(el).fontFamily, "
                         "weight: getComputedStyle(el).fontWeight, "
@@ -175,7 +176,7 @@ def test_player_and_page_render_custom_loaded_fonts_offline(tmp_path: Path) -> N
                     )
                     assert title["size"] == "38px"
                 assert "Plus Jakarta Sans" in title["family"], (name, title)
-                assert title["weight"] == "300", (name, title)
+                assert title["weight"] == expected["fontWeight"], (name, title)
 
                 for selector, family in (
                     (title_sel, "Plus Jakarta Sans"),
