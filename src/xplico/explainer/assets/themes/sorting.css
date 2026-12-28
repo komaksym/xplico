@@ -5,6 +5,7 @@
 :root {
   color-scheme: dark;
   --xplico-look: sorting;
+  --xplico-system-view: 1;
   --xplico-bg: #000000;
   --xplico-text: #ECECEC;
   --xplico-dim: #9A9A9A;

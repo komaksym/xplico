@@ -104,3 +104,17 @@ def test_infographic_style_row_is_present() -> None:
         "tests/test_dispatch_collection.py",
     ):
         assert marker in text, f"AGENTS.md rule table must name {marker}"
+
+
+def test_app_level_drift_guards_row_is_present() -> None:
+    """App-level poster and video/audio guards live in src/xplico/ and run at publish time."""
+    text = _agents_text()
+    for marker in (
+        "src/xplico/presentation/poster_guard.py",
+        "src/xplico/explainer/video_guard.py",
+        "loudnorm=I=-16:TP=-1.5:LRA=7",
+        "--allow-silent-preview",
+        "scripts/check_motion.py",
+        "tests/test_video_and_poster_guards.py",
+    ):
+        assert marker in text, f"AGENTS.md rule table must name {marker}"

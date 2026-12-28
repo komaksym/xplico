@@ -459,7 +459,9 @@ def test_local_review_bundle(tmp_path: Path) -> None:
     assert 'class="stats"' not in review_html and "<footer" not in review_html
     script = Path(__file__).resolve().parent.parent / "scripts" / "check_artifact_style.py"
     style = subprocess.run(
-        [sys.executable, str(script), "--json", str(out)], capture_output=True, text=True
+        [sys.executable, str(script), "--allow-silent", "--json", str(out)],
+        capture_output=True,
+        text=True,
     )
     assert style.returncode == 0, style.stdout + style.stderr
     assert json.loads(style.stdout)["status"] == "PASS"

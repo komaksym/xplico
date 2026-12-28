@@ -406,6 +406,7 @@ def test_explain_publishes_the_system_view_flight_test(tmp_path: Path) -> None:
         str(board_path),
         "--voice",
         "none",
+        "--allow-silent-preview",
         "--infographic",
         str(image),
         "--out",

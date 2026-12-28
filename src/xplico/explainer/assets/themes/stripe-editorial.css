@@ -4,7 +4,45 @@
 :root {
   color-scheme: light;
   --xplico-look: stripe-editorial;
+  --xplico-system-view: 1;
   --xplico-bg: #ffffff;
   --xplico-text: #0a2540;
   --xplico-dim: #596980;
 }
+
+.sort-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.grp {
+  border-color: transparent;
+  background: transparent;
+  z-index: 2;
+  pointer-events: none;
+}
+.grp .gt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.grp .gs {
+  color: var(--ink-mute);
+}
+.pill {
+  z-index: 3;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.pill.slot {
+  background: var(--canvas);
+}
+.pill.fly {
+  z-index: 5;
+  background: var(--canvas-soft);
+}
+.garrow { z-index: 4; }
+.galabel { z-index: 5; background: var(--canvas); }
+.gmark, .gnote { z-index: 5; background: var(--canvas); }

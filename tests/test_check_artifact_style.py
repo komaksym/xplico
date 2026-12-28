@@ -344,7 +344,7 @@ def test_settled_arrow_label_collision_fails_scene(tmp_path: Path) -> None:
     page.write_text(
         html.replace(
             "</head>",
-            "<style>#scale .galabel{left:600px !important;top:423px !important;"
+            "<style>:root{--xplico-system-view:0}#scale .galabel{left:600px !important;top:423px !important;"
             "width:900px !important;transform:none !important}</style></head>",
             1,
         ),
