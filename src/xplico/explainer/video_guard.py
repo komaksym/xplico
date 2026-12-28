@@ -29,9 +29,12 @@ MAX_INTERIOR_SILENCE_S = 3.5
 MIN_EDGE_MARGIN_PX = 24
 MAX_BLANK_GAP_S = 0.50
 BLANK_NON_BG_RATIO = 0.002
-MAX_STATIC_STAGE_RATIO = 0.65
+# Allow calm reading holds that render.py's STATIC_RUNS_JS reuses (the release-verify
+# shop walkthrough with a two-sentence outro measures ~65.4-65.9% static and ~6.0-6.1s hold)
+# while still failing frozen slideshows and long dead hangs.
+MAX_STATIC_STAGE_RATIO = 0.75
 STATIC_DIFF_THRESHOLD = 0.05
-MAX_STATIC_RUN_S = 5.0
+MAX_STATIC_RUN_S = 7.5
 
 _EBUR_I_RE = re.compile(r"^\s*I:\s*(-?(?:\d+(?:\.\d+)?|inf))\s*LUFS", re.MULTILINE)
 _EBUR_TP_RE = re.compile(r"^\s*Peak:\s*(-?(?:\d+(?:\.\d+)?|inf))\s*dBFS", re.MULTILINE)

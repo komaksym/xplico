@@ -1073,3 +1073,70 @@ def test_check_artifact_style_skips_raster_guard_for_non_review_mode(
     monkeypatch.setattr(mod, "_raster_style_findings", fail_if_called)
     assert mod._style_findings(None, tmp_path) == []
     assert called is False
+
+
+def test_video_guard_allows_calm_reading_hold_but_rejects_frozen_slideshow(
+    tmp_path: Path,
+) -> None:
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg required")
+    calm = tmp_path / "calm-outro.mp4"
+    # Animate a stage box for 3.3s, then hold calm for 6.7s (mirrors CI shop outro: ~66% / 6.1s).
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=1920x1080:r=30:d=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=320x240:r=30:d=10",
+            "-filter_complex",
+            "[0:v][1:v]overlay=x='if(lt(t,3.3),160+t*360,1348)':y=300",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(calm),
+        ],
+        check=True,
+    )
+    calm_report = check_video(calm, allow_silent=True)
+    assert calm_report.passed is True, calm_report.as_dict()
+
+    frozen = tmp_path / "frozen-slideshow.mp4"
+    # Animate briefly for 1.5s, then freeze for 8.5s (~85% static, 8.5s continuous hold).
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=1920x1080:r=30:d=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=320x240:r=30:d=10",
+            "-filter_complex",
+            "[0:v][1:v]overlay=x='if(lt(t,1.5),160+t*700,1210)':y=300",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(frozen),
+        ],
+        check=True,
+    )
+    frozen_report = check_video(frozen, allow_silent=True)
+    assert frozen_report.passed is False, frozen_report.as_dict()
+    text = "\n".join(frozen_report.failures)
+    assert "static stage ratio" in text
+    assert "max continuous static hold" in text
