@@ -683,3 +683,146 @@ def test_domain_specific_icons_replace_compute_chip_for_non_hardware_layers() ->
     # Async child draws curved bezier arcs and hollow coroutine ring; sync draws stepped boxes.
     assert " C " in wrap_html and 'fill-rule="evenodd"' in wrap_html
     assert "<circle " in wrap_html
+
+
+def test_dark_theme_render_draw_gate_and_poster_guard(tmp_path: Path) -> None:
+    from xplico.presentation import poster_guard
+    from xplico.styles import SLAB_TONES_DARK, slab_tone
+
+    assert slab_tone("mint", theme="dark") == SLAB_TONES_DARK["mint"]
+    assert SLAB_TONES_DARK["mint"].top == "#122B24"
+    assert SLAB_TONES_DARK["mint"].accent == "#34D399"
+    assert SLAB_TONES_DARK["lavender"].top == "#1E1B3A"
+    assert SLAB_TONES_DARK["sky"].top == "#0F2438"
+    assert SLAB_TONES_DARK["rose"].top == "#2E1620"
+    assert SLAB_TONES_DARK["amber"].top == "#2C2112"
+
+    m, board = _chain_board(
+        [
+            "Parse Request",
+            "Route Branches",
+            "Guard Policy",
+            "Regression Test",
+        ]
+    )
+    info = review_graphic.brief(m, board, review(board, m))
+    dark_html = review_graphic.render_html(info, theme="dark")
+    assert 'data-theme="dark"' in dark_html
+    assert "#0E1320" in dark_html
+    assert "#1C2538" in dark_html
+    assert "#ECEFF4" in dark_html
+    assert "#94A3B8" in dark_html
+    assert "background:#FFFFFF" not in dark_html
+
+    brief_payload = {
+        "mode": "review",
+        "lines": [{"role": line.role, "text": line.text} for line in info.lines],
+    }
+    dark_png = tmp_path / "dark-poster.png"
+    review_graphic.draw(info, dark_png, theme="dark")
+    assert dark_png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    assert poster_guard.validate_review_poster(brief_payload, dark_html, dark_png) == []
+    assert (
+        poster_guard.validate_review_dom_metrics(
+            {
+                "theme": "dark",
+                "wordCount": 12,
+                "textRects": [{"x": 72, "y": 64, "w": 300, "h": 50, "callout": -1}],
+                "slabs": [
+                    {
+                        "id": "s1",
+                        "rect": {"x": 570, "y": 200, "w": 780, "h": 240},
+                        "icons": 1,
+                    },
+                    {
+                        "id": "s2",
+                        "rect": {"x": 570, "y": 500, "w": 780, "h": 240},
+                        "icons": 1,
+                    },
+                ],
+                "iconsTotal": 2,
+                "graphicRect": {"x": 480, "y": 200, "w": 960, "h": 560},
+                "dotGrid": {
+                    "hasPattern": True,
+                    "used": True,
+                    "width": 24,
+                    "height": 24,
+                    "dotR": 1.3,
+                },
+                "bodyBg": "rgb(14, 19, 32)",
+                "htmlBg": "rgb(14, 19, 32)",
+                "callouts": [],
+                "leaders": [],
+                "anchors": [],
+            }
+        )
+        == []
+    )
+    bad_dark = poster_guard.validate_review_dom_metrics(
+        {
+            "theme": "dark",
+            "wordCount": 12,
+            "textRects": [{"x": 72, "y": 64, "w": 300, "h": 50, "callout": -1}],
+            "slabs": [
+                {"id": "s1", "rect": {"x": 570, "y": 200, "w": 780, "h": 240}, "icons": 1},
+                {"id": "s2", "rect": {"x": 570, "y": 500, "w": 780, "h": 240}, "icons": 1},
+            ],
+            "iconsTotal": 2,
+            "graphicRect": {"x": 480, "y": 200, "w": 960, "h": 560},
+            "dotGrid": {"hasPattern": True, "used": True, "width": 24, "height": 24, "dotR": 1.3},
+            "bodyBg": "rgb(255, 255, 255)",
+            "htmlBg": "rgb(255, 255, 255)",
+            "callouts": [],
+            "leaders": [],
+            "anchors": [],
+        }
+    )
+    assert any("not dark" in msg for msg in bad_dark)
+
+    decision = gate(dark_png, info)
+    assert decision.verdict == "pass", (decision.missing, decision.invented, decision.detail)
+    assert all(relation["drawn"] for relation in decision.detail.get("relations", []))
+
+    with pytest.raises(ValueError, match="theme"):
+        review_graphic.render_html(info, theme="sepia")
+
+
+def test_dark_mode_pipeline_renders_dark_local_poster(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xplico.pipeline import run_explain
+    from xplico.scenarios import load_fixture
+    from xplico.verification import EligibilityPolicy
+
+    shop_board = Path(__file__).resolve().parent / "data" / "boards" / "shop.json"
+    source, ref = load_fixture("shop", tmp_path / "store")
+    seen_themes: list[str] = []
+    orig_render = review_graphic.render_html
+    orig_draw = review_graphic.draw
+
+    def wrap_render(info: InfographicBrief, *, theme: str = "light") -> str:
+        seen_themes.append(f"html:{theme}")
+        return orig_render(info, theme=theme)
+
+    def wrap_draw(info: InfographicBrief, path: Path, *, theme: str = "light") -> None:
+        seen_themes.append(f"draw:{theme}")
+        orig_draw(info, path, theme=theme)
+
+    monkeypatch.setattr(review_graphic, "render_html", wrap_render)
+    monkeypatch.setattr(review_graphic, "draw", wrap_draw)
+    res = run_explain(
+        source,
+        ref,
+        lambda: 0.0,
+        EligibilityPolicy(),
+        tmp_path / "out",
+        board_path=shop_board,
+        voice="none",
+        look_name="dark",
+        local_infographic=True,
+        allow_silent_preview=True,
+    )
+    assert seen_themes == ["html:dark", "draw:dark", "html:dark"]
+    review_html = (res.out_dir / "infographic" / "review.html").read_text(encoding="utf-8")
+    assert 'data-theme="dark"' in review_html
+    assert res.infographic is not None and res.infographic.is_file()

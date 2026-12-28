@@ -59,13 +59,56 @@ SLAB_TONES: dict[str, SlabTone] = {
         ink="#92400E",
     ),
 }
+SLAB_TONES_DARK: dict[str, SlabTone] = {
+    "mint": SlabTone(
+        name="mint",
+        top="#122B24",
+        left="#0A1A15",
+        right="#0E231D",
+        accent="#34D399",
+        ink="#A7F3D0",
+    ),
+    "lavender": SlabTone(
+        name="lavender",
+        top="#1E1B3A",
+        left="#121026",
+        right="#181530",
+        accent="#818CF8",
+        ink="#C7D2FE",
+    ),
+    "sky": SlabTone(
+        name="sky",
+        top="#0F2438",
+        left="#081624",
+        right="#0C1D2E",
+        accent="#38BDF8",
+        ink="#BAE6FD",
+    ),
+    "rose": SlabTone(
+        name="rose",
+        top="#2E1620",
+        left="#1D0D14",
+        right="#26121A",
+        accent="#FB7185",
+        ink="#FECDD3",
+    ),
+    "amber": SlabTone(
+        name="amber",
+        top="#2C2112",
+        left="#1B140A",
+        right="#241B0E",
+        accent="#FBBF24",
+        ink="#FDE68A",
+    ),
+}
 SLAB_PALETTE = SLAB_TONES
 
 
-def slab_tone(name: str) -> SlabTone:
-    """The semantic pastel slab palette entry named ``name``."""
+def slab_tone(name: str, *, theme: str = "light") -> SlabTone:
+    """The semantic slab palette entry named ``name`` for ``theme`` ('light' or 'dark')."""
 
-    return SLAB_TONES.get(name, SLAB_TONES["sky"])
+    palette = SLAB_TONES_DARK if theme == "dark" else SLAB_TONES
+    return palette.get(name, palette["sky"])
 
 
 @dataclass(frozen=True, slots=True)
