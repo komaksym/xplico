@@ -29,7 +29,7 @@ import threading
 from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from xplico.presentation.urlpolicy import github_blob_url
 
@@ -151,7 +151,7 @@ class _HighlightParser(HTMLParser):
     def _table(self) -> dict[str, Any] | None:
         for table in reversed(self.tables):
             if table is not None:
-                return table
+                return cast(dict[str, Any], table)
         return None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:

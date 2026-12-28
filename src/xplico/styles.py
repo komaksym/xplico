@@ -6,6 +6,69 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True, slots=True)
+class SlabTone:
+    """Semantic pastel palette for one isometric architectural slab."""
+
+    name: str
+    top: str
+    left: str
+    right: str
+    accent: str
+    ink: str
+
+
+SLAB_TONES: dict[str, SlabTone] = {
+    "mint": SlabTone(
+        name="mint",
+        top="#EFFAF3",
+        left="#B7E4C7",
+        right="#D1F2DC",
+        accent="#059669",
+        ink="#0F6938",
+    ),
+    "lavender": SlabTone(
+        name="lavender",
+        top="#F5F4FF",
+        left="#C7C3FF",
+        right="#E0DEFF",
+        accent="#635BFF",
+        ink="#3F37C9",
+    ),
+    "sky": SlabTone(
+        name="sky",
+        top="#F0F7FF",
+        left="#B8DDFB",
+        right="#D6EBFF",
+        accent="#0284C7",
+        ink="#0B4F8A",
+    ),
+    "rose": SlabTone(
+        name="rose",
+        top="#FFF1F2",
+        left="#FECDD3",
+        right="#FFE4E6",
+        accent="#E11D48",
+        ink="#B42334",
+    ),
+    "amber": SlabTone(
+        name="amber",
+        top="#FEFCE8",
+        left="#FDE68A",
+        right="#FEF3C7",
+        accent="#D97706",
+        ink="#92400E",
+    ),
+}
+SLAB_PALETTE = SLAB_TONES
+
+
+def slab_tone(name: str) -> SlabTone:
+    """The semantic pastel slab palette entry named ``name``."""
+
+    return SLAB_TONES.get(name, SLAB_TONES["sky"])
+
+
+@dataclass(frozen=True, slots=True)
 class EditorialPalette:
     """Canonical light Stripe Editorial palette and typography tokens."""
 

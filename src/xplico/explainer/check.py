@@ -45,6 +45,13 @@ NUMBER_WORDS = {
 COUNT_LIKE = ("row", "matched", "unmatched", "inserted", "event", "fetch", "count")
 
 
+MAX_COLUMNS = 3
+MAX_PILL_CHARS = 24
+TEST_LIST_RE = re.compile(
+    r"\b(pytest|test|tests|testing|check|checks|verif\w*|coverage)\b", re.IGNORECASE
+)
+
+
 def _parse_count(label: str) -> int | None:
     low = label.lower()
     if "count" not in low:
@@ -1093,6 +1100,12 @@ def verify_board(
                     ck.cited_call(e["s"], e["t"], e["line"], e["status"])
 
         if s["type"] == "list":
+            heading = f"{s.get('heading', '')} {s.get('label', '')}".strip()
+            if s.get("mark") == "•" and TEST_LIST_RE.search(heading):
+                ck.fail(
+                    f"scene {i}: list {heading!r} uses '•' bullets; "
+                    "use green '✓' checkmarks for checks and tests"
+                )
             for item in s["items"]:
                 ck.line(item["cite"], item["text"])
 
@@ -1141,10 +1154,51 @@ def verify_board(
                 except ValueError:
                     continue
                 cited.append(ck.head.get((path, num)) or ck.gone.get((path, -num), ""))
+            cols: set[int] = set()
+            explicit_xs: set[int] = set()
+            for g in s["groups"]:
+                if g.get("x") is None or "col" in g:
+                    raw_col = g.get("col", 0)
+                    if isinstance(raw_col, bool) or not isinstance(raw_col, int):
+                        ck.fail(
+                            f"scene {i}: group {g.get('id')!r} has invalid col {raw_col!r}; "
+                            f"use an integer column in 0..{MAX_COLUMNS - 1}"
+                        )
+                    elif g.get("x") is None:
+                        cols.add(raw_col)
+                if g.get("x") is not None:
+                    raw_x = g.get("x")
+                    if (
+                        isinstance(raw_x, bool)
+                        or not isinstance(raw_x, (int, float))
+                        or not math.isfinite(raw_x)
+                    ):
+                        ck.fail(
+                            f"scene {i}: group {g.get('id')!r} has invalid x {raw_x!r}; "
+                            "use a finite numeric coordinate"
+                        )
+                    else:
+                        explicit_xs.add(round(float(raw_x)))
+            if len(cols) > MAX_COLUMNS or any(c < 0 or c >= MAX_COLUMNS for c in cols):
+                ck.fail(
+                    f"scene {i}: groups use columns {sorted(cols)}; "
+                    f"keep System View scenes to at most {MAX_COLUMNS} columns (0..{MAX_COLUMNS - 1})"
+                )
+            if len(explicit_xs) > MAX_COLUMNS:
+                ck.fail(
+                    f"scene {i}: groups use {len(explicit_xs)} explicit x positions "
+                    f"{sorted(explicit_xs)}; keep System View scenes to at most "
+                    f"{MAX_COLUMNS} columns"
+                )
             for g in s["groups"]:
                 for it in g["items"] + ([{"text": g["ground"]}] if "ground" in g else []):
                     if "line" in it:
                         ck.line(it["line"])
+                    if "id" in it and len(str(it.get("text", ""))) > MAX_PILL_CHARS:
+                        ck.fail(
+                            f"scene {i}: pill {it['text']!r} is {len(str(it['text']))} chars; "
+                            f"keep labels at {MAX_PILL_CHARS} chars or fewer (BOARD.md)"
+                        )
                     word = it.get("ground", it["text"])
                     ck.receipts += 1
                     if not any(word in text for text in cited):

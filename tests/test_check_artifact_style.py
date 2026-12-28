@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -343,7 +344,8 @@ def test_settled_arrow_label_collision_fails_scene(tmp_path: Path) -> None:
     page.write_text(
         html.replace(
             "</head>",
-            "<style>#scale .galabel{left:600px !important;top:423px !important;"
+            "<style>:root{--xplico-system-view:0}"
+            '#scale .galabel:not([style*="hidden"]){left:600px !important;top:423px !important;'
             "width:900px !important;transform:none !important}</style></head>",
             1,
         ),
@@ -406,3 +408,426 @@ def test_horizontal_overflow_reported_for_desktop_and_mobile(tmp_path: Path) -> 
     text = "\n".join(str(item["message"]) for item in overflows)
     assert "desktop" in text and "mobile" in text, text
     assert "horizontally" in text, text
+
+
+def _review_inputs() -> tuple[dict[str, Any], dict[str, Any]]:
+    path = "src/widget.py"
+    lines = ["def parse_request(raw):", "    return route(raw)"]
+    captured: dict[str, Any] = {
+        "pr": "o/r#9",
+        "title": "Route widget requests",
+        "author": "ann",
+        "base_sha": "1" * 40,
+        "head_sha": "2" * 40,
+        "files": [
+            {
+                "path": path,
+                "kind": "code",
+                "status": "modified",
+                "added": 2,
+                "removed": 0,
+                "hunks": [
+                    {
+                        "old_start": 1,
+                        "new_start": 1,
+                        "lines": [
+                            {"op": "+", "new": index + 1, "old": None, "text": text}
+                            for index, text in enumerate(lines)
+                        ],
+                    }
+                ],
+            }
+        ],
+        "symbols": [],
+        "edges": [],
+        "tour": [],
+        "brief": {
+            "files": [{"path": path, "kind": "code", "added": 2, "removed": 0}],
+            "checks": [],
+            "look_first": [],
+            "mismatches": [],
+        },
+    }
+    board: dict[str, Any] = {
+        "scenes": [
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "g0", "title": "Parse request", "sub": "Reads tokens", "items": []},
+                    {"id": "g1", "title": "Route branches", "sub": "Splits paths", "items": []},
+                    {"id": "g2", "title": "Guard check", "sub": "Validates policy", "items": []},
+                ],
+                "cues": [
+                    {"do": "arrow", "from": "g0", "to": "g1"},
+                    {"do": "arrow", "from": "g1", "to": "g2"},
+                ],
+            }
+        ]
+    }
+    return captured, board
+
+
+def _review_info() -> Any:
+    from xplico.explainer.review import review
+    from xplico.presentation import review_graphic
+
+    captured, board = _review_inputs()
+    return review_graphic.brief(captured, board, review(board, captured))
+
+
+def _write_review_render(root: Path, *, slug: str = "review-pr") -> Path:
+    from xplico.presentation import infographic, review_graphic
+
+    render = _write_render(root, slug=slug)
+    info = _review_info()
+    review_graphic.draw(info, render / "infographic.png")
+    infographic.write_brief_json(info, render / "infographic" / "brief.json")
+    (render / "infographic" / "review.html").write_text(
+        review_graphic.render_html(info), encoding="utf-8"
+    )
+    return render
+
+
+def _raw_png(path: Path, width: int, height: int, rows: list[bytes]) -> Path:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(kind + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
+
+    raw = b"".join(b"\x00" + row for row in rows)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(raw, 1))
+        + chunk(b"IEND", b"")
+    )
+    return path
+
+
+def _synthetic_raster_png(path: Path, *, width: int = 200, height: int = 120) -> Path:
+    white = bytes((255, 255, 255))
+    sky = bytes((184, 221, 251))
+    rows = []
+    for y in range(height):
+        rows.append((sky if y < height // 5 else white) * width)
+    return _raw_png(path, width, height, rows)
+
+
+def _solid_png(
+    path: Path, color: tuple[int, int, int], *, width: int = 200, height: int = 120
+) -> Path:
+    pixel = bytes(color)
+    return _raw_png(path, width, height, [pixel * width for _ in range(height)])
+
+
+def test_review_style_constants_match_contract() -> None:
+    module = _load_script()
+    assert module.MAX_REVIEW_WORDS == 36
+    assert module.MIN_CALLOUT_WORDS == 2
+    assert module.MAX_CALLOUT_WORDS == 6
+    assert module.MAX_TEXT_AREA_RATIO == 0.10
+    assert module.MIN_GRAPHIC_AREA_RATIO == 0.20
+    assert module.MIN_GRAPHIC_TO_TEXT_AREA == 4.0
+    assert module.MIN_GRAPHIC_WIDTH_RATIO == 0.45
+    assert module.MIN_GRAPHIC_HEIGHT_RATIO == 0.50
+    for selector in (
+        ".stats",
+        ".ratio",
+        ".review",
+        ".evidence",
+        ".evidence-list",
+        ".chip",
+        "footer",
+        ".coverage-bar",
+        ".layer-copy",
+        ".compare-card",
+        ".compare-strip",
+    ):
+        assert selector in module.BANNED_REVIEW_SELECTORS
+
+
+def test_clean_review_render_passes_dom_brief_and_raster(tmp_path: Path) -> None:
+    pytest.importorskip("playwright.sync_api")
+    renders = tmp_path / "renders"
+    render = _write_review_render(renders)
+    result = _run_cli(str(render), as_json=True)
+    report = _report(result)
+    assert result.returncode == 0, report
+    assert report["status"] == "PASS"
+    assert report["renders"][0]["findings"] == []
+    module = _load_script()
+    assert module._raster_style_findings(render / "infographic.png") == []
+
+
+def test_missing_review_html_fails_review_render(tmp_path: Path) -> None:
+    pytest.importorskip("playwright.sync_api")
+    renders = tmp_path / "renders"
+    render = _write_review_render(renders)
+    (render / "infographic" / "review.html").unlink()
+    result = _run_cli(str(renders), as_json=True)
+    findings = _findings(result)
+    assert result.returncode == 1
+    style = [item for item in findings if item["category"] == "style"]
+    assert any("review.html" in item["message"] for item in style), style
+    assert "missing infographic/review.html" in "\n".join(item["message"] for item in style)
+
+
+def test_review_brief_rejects_legacy_prose_roles(tmp_path: Path) -> None:
+    pytest.importorskip("playwright.sync_api")
+    render = _write_review_render(tmp_path / "renders")
+    brief_path = render / "infographic" / "brief.json"
+    payload = json.loads(brief_path.read_text())
+    payload["lines"] = [
+        {"role": "headline", "text": "Route Widget Requests"},
+        {"role": "subtitle", "text": "2 changed files"},
+        {"role": "node", "text": "Parse Request"},
+        {"role": "node", "text": "Route Branches"},
+        {"role": "label", "text": "Where to review"},
+        {"role": "panel", "text": "Does route work?"},
+        {"role": "row", "text": "widget.py:10"},
+        {"role": "chip", "text": "No changed source lines cited"},
+        {"role": "footer", "text": "Partial coverage"},
+    ]
+    brief_path.write_text(json.dumps(payload), encoding="utf-8")
+    result = _run_cli(str(render), as_json=True)
+    findings = _findings(result)
+    assert result.returncode == 1
+    style_text = "\n".join(str(item["message"]) for item in findings if item["category"] == "style")
+    for role in ("subtitle", "label", "panel", "row", "chip", "footer"):
+        assert f"forbidden {role!r} line" in style_text, style_text
+    assert "changed-file stats" in style_text
+    assert "path:line badge" in style_text
+
+
+def test_old_dashboard_html_drift_is_rejected(tmp_path: Path) -> None:
+    pytest.importorskip("playwright.sync_api")
+    render = _write_review_render(tmp_path / "renders")
+    old_html = """<!doctype html><html><head><meta charset="utf-8"><style>
+    body{margin:0;background:#f6f9fc;font:26px sans-serif;color:#0a2540}
+    .stats{height:44px}.ratio{height:8px}.review{display:block}
+    .evidence{border-radius:16px;background:#fff}.chip{border-radius:16px;background:#fff}
+    .layer-copy{padding:20px}.compare-card{border-radius:18px;background:#eefaf3}
+    .compare-strip{border-radius:18px;background:#fdf1f2}
+    footer{position:absolute;left:0;bottom:0;width:1920px;height:110px;background:#f6f9fc}
+    </style></head><body><div class="stats">2 changed files · 7 lines added</div>
+    <div class="ratio"><i></i></div>
+    <section class="review"><h2>Where to review</h2>
+    <article class="evidence"><b>Does a change work?</b><code>src/widget.py:10</code></article>
+    <p class="chip">No changed source lines cited</p><p>Partial coverage · Scenes cite 1 of 2 changed files</p>
+    <div class="compare-card">Compare card</div><div class="compare-strip">Strip</div>
+    <div class="layer-copy">Layer</div><footer>Coverage footer</footer></section></body></html>"""
+    (render / "infographic" / "review.html").write_text(old_html, encoding="utf-8")
+    result = _run_cli(str(render), as_json=True)
+    findings = _findings(result)
+    assert result.returncode == 1
+    style = [item for item in findings if item["category"] == "style"]
+    text = "\n".join(str(item["message"]) for item in style)
+    for selector in (".stats", ".ratio", ".review", ".evidence", ".chip", "footer"):
+        assert selector in text, (selector, text)
+    assert "changed-file stats" in text and "line stats" in text
+    assert "Where to review" in text and "path:line badge" in text
+    assert "text card" in text and "footer bar" in text
+    assert "missing [data-graphic]" in text
+    assert "needs 2 to 6 [data-slab]" in text
+
+
+def test_review_html_drift_mutations_fail_loudly(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    from xplico.presentation import review_graphic
+
+    module = _load_script()
+    info = _review_info()
+    clean = review_graphic.render_html(info)
+
+    def findings_for(name: str, markup: str) -> list[str]:
+        path = tmp_path / f"{name}.html"
+        path.write_text(markup, encoding="utf-8")
+        with playwright.sync_playwright() as driver:
+            browser = driver.chromium.launch(headless=True)
+            try:
+                return [finding.message for finding in module.inspect_review_html(browser, path)]
+            finally:
+                browser.close()
+
+    assert findings_for("clean", clean) == []
+
+    card = (
+        '<div style="position:absolute;left:200px;top:300px;width:600px;height:300px;'
+        'border-radius:18px;background:#eef4ff">Legacy summary card</div></body>'
+    )
+    card_messages = findings_for("card", clean.replace("</body>", card, 1))
+    assert any("text card" in message for message in card_messages), card_messages
+
+    footer = (
+        '<div style="position:absolute;left:0;bottom:0;width:1920px;height:110px;'
+        'background:#f6f9fc">Coverage footer</div></body>'
+    )
+    footer_messages = findings_for("footer", clean.replace("</body>", footer, 1))
+    assert any("footer bar" in message for message in footer_messages), footer_messages
+
+    stats = '<div class="stats">2 changed files</div></body>'
+    stats_messages = findings_for("stats", clean.replace("</body>", stats, 1))
+    assert any(".stats" in message for message in stats_messages), stats_messages
+    assert any("changed-file stats" in message for message in stats_messages), stats_messages
+
+    missing_leader = clean.replace(
+        'data-leader="parse-request" data-for="parse-request"',
+        'data-gone="parse-request"',
+        1,
+    )
+    leader_messages = findings_for("leader", missing_leader)
+    assert any("no matching [data-leader]" in message for message in leader_messages), (
+        leader_messages
+    )
+
+    missing_icon = clean.replace("<g data-icon ", '<g class="plain-icon" ', 1)
+    icon_messages = findings_for("icon", missing_icon)
+    assert any("one [data-icon] per slab" in message for message in icon_messages), icon_messages
+
+    colliding = clean.replace(
+        'data-for="parse-request" style="top:',
+        'data-for="parse-request" style="left:600px;top:420px;--old:',
+        1,
+    )
+    collision_messages = findings_for("collision", colliding)
+    assert any("overlaps slab" in message for message in collision_messages), collision_messages
+
+    long_words = " ".join(f"Word{index}" for index in range(30))
+    too_wordy = clean.replace("</h1>", f" {long_words}</h1>", 1)
+    word_messages = findings_for("words", too_wordy)
+    assert any("visible words" in message for message in word_messages), word_messages
+
+    one_word_callout = re.sub(
+        r'(<div class="callout right" data-callout data-for="parse-request"[^>]*>)Parse Request',
+        r"\1Parse",
+        clean,
+        count=1,
+    )
+    assert one_word_callout != clean
+    callout_messages = findings_for("callout-words", one_word_callout)
+    assert any("callout 'Parse' has 1 words" in message for message in callout_messages), (
+        callout_messages
+    )
+
+
+def test_split_slab_missing_child_and_failed_leaders_fail_loudly(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    from xplico.explainer.review import review
+    from xplico.presentation import review_graphic
+
+    module = _load_script()
+    captured, board = _review_inputs()
+    scene = board["scenes"][0]
+    scene["groups"] = [
+        {"id": "g0", "title": "Parse request", "sub": "Reads tokens", "items": []},
+        {"id": "g1", "title": "Async wrapper", "sub": "Awaits view", "items": []},
+        {"id": "g2", "title": "Sync wrapper", "sub": "Keeps sync path", "items": []},
+        {"id": "g3", "title": "Guard check", "sub": "Validates policy", "items": []},
+    ]
+    scene["cues"] = [
+        {"do": "arrow", "from": "g0", "to": "g1"},
+        {"do": "arrow", "from": "g0", "to": "g2"},
+        {"do": "arrow", "from": "g1", "to": "g3"},
+    ]
+    info = review_graphic.brief(captured, board, review(board, captured))
+    clean = review_graphic.render_html(info)
+    assert clean.count("data-split-child") == 2
+    broken = clean.replace("data-split-child", 'data-xchild="1"', 1)
+    detached_leader = re.sub(
+        r'(<path data-leader="[^"]+" data-for="[^"]+" d=")[^"]+"',
+        r'\1M 10 10 L 40 40"',
+        clean,
+        count=1,
+    )
+    assert detached_leader != clean
+    missing_anchors = re.sub(r'<circle data-anchor="[^"]+"[^>]*/>', "", clean)
+    assert missing_anchors != clean
+    path = tmp_path / "split-broken.html"
+    leader_path = tmp_path / "leader-broken.html"
+    anchor_path = tmp_path / "anchor-broken.html"
+    path.write_text(broken, encoding="utf-8")
+    leader_path.write_text(detached_leader, encoding="utf-8")
+    anchor_path.write_text(missing_anchors, encoding="utf-8")
+    with playwright.sync_playwright() as driver:
+        browser = driver.chromium.launch(headless=True)
+        try:
+            messages = [finding.message for finding in module.inspect_review_html(browser, path)]
+            leader_messages = [
+                finding.message for finding in module.inspect_review_html(browser, leader_path)
+            ]
+            anchor_messages = [
+                finding.message for finding in module.inspect_review_html(browser, anchor_path)
+            ]
+        finally:
+            browser.close()
+    assert any(
+        "split slab" in message and "1 [data-split-child]" in message for message in messages
+    ), messages
+    assert any("at least 2 [data-split-child]" in message for message in messages), messages
+    assert any("does not attach within" in message for message in leader_messages), leader_messages
+    assert any("does not end on a circular anchor dot" in message for message in anchor_messages), (
+        anchor_messages
+    )
+
+
+def test_png_only_raster_fallback_checks_canvas_and_ocr(tmp_path: Path) -> None:
+    module = _load_script()
+    light = _synthetic_raster_png(tmp_path / "light.png")
+    assert module._raster_style_findings(light) == []
+
+    dark = _solid_png(tmp_path / "dark.png", (8, 12, 24))
+    dark_messages = [finding.message for finding in module._raster_style_findings(dark)]
+    assert any("not light" in message for message in dark_messages), dark_messages
+    assert any("dark coverage" in message for message in dark_messages), dark_messages
+    assert any("colored area" in message for message in dark_messages), dark_messages
+
+    flat = _solid_png(tmp_path / "flat.png", (255, 255, 255))
+    flat_messages = [finding.message for finding in module._raster_style_findings(flat)]
+    assert any("colored area" in message for message in flat_messages), flat_messages
+
+    if shutil.which("tesseract"):
+        playwright = pytest.importorskip("playwright.sync_api")
+        words = " ".join(f"Alpha{index}" for index in range(48))
+        html = (
+            '<!doctype html><html><body style="margin:0;background:#fff;color:#0a2540;'
+            "font:28px sans-serif\"><div style='padding:40px'>"
+            + " ".join([words[: len(words) // 2], words[len(words) // 2 :]])
+            + "</div></body></html>"
+        )
+        page_path = tmp_path / "wordy.html"
+        page_path.write_text(html, encoding="utf-8")
+        wordy = tmp_path / "wordy.png"
+        with playwright.sync_playwright() as driver:
+            browser = driver.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={"width": 1200, "height": 800})
+                page.goto(page_path.as_uri())
+                page.screenshot(path=str(wordy))
+            finally:
+                browser.close()
+        word_messages = [finding.message for finding in module._raster_style_findings(wordy)]
+        assert any("OCR reads" in message and "> 36" in message for message in word_messages), (
+            word_messages
+        )
+
+
+def test_png_only_render_passes_raster_fallback_and_dark_png_on_review_render_fails(
+    tmp_path: Path,
+) -> None:
+    pytest.importorskip("playwright.sync_api")
+    renders = tmp_path / "renders"
+    render = _write_review_render(renders, slug="png-only")
+    (render / "infographic" / "brief.json").unlink()
+    (render / "infographic" / "review.html").unlink()
+    result = _run_cli(str(render), as_json=True)
+    report = _report(result)
+    assert result.returncode == 0, report
+    assert report["status"] == "PASS"
+
+    review_render = _write_review_render(renders, slug="dark-png")
+    _solid_png(review_render / "infographic.png", (8, 12, 24))
+    result = _run_cli(str(review_render), as_json=True)
+    findings = _findings(result)
+    assert result.returncode == 1
+    messages = "\n".join(str(item["message"]) for item in findings if item["category"] == "style")
+    assert "not light" in messages and "dark coverage" in messages, messages

@@ -60,7 +60,7 @@ def test_engine_css_uses_editorial_font_tokens_not_fallback_families() -> None:
     title = re.search(r"\.ptitle\s*\{([^}]*)\}", engine)
     assert title is not None
     assert "var(--sans)" in title.group(1)
-    assert re.search(r"font:\s*300\s+", title.group(1))
+    assert re.search(r"font:\s*600\s+", title.group(1))
 
 
 def test_player_page_and_review_graphic_embed_offline_fonts(tmp_path: Path) -> None:
@@ -110,7 +110,7 @@ def test_player_page_and_review_graphic_embed_offline_fonts(tmp_path: Path) -> N
     h1 = re.search(r"h1\s*\{([^}]*)\}", review_html)
     assert h1 is not None
     assert "var(--sans)" in h1.group(1)
-    assert re.search(r"font:\s*300\s+", h1.group(1))
+    assert re.search(r"font:\s*700\s+", h1.group(1))
 
 
 def test_player_and_page_render_custom_loaded_fonts_offline(tmp_path: Path) -> None:
@@ -157,7 +157,7 @@ def test_player_and_page_render_custom_loaded_fonts_offline(tmp_path: Path) -> N
 
                 if name == "player.html":
                     title_sel, mono_sel = ".ptitle span span", ".eheader"
-                    expected = {"fontWeight": "300", "transform": "none"}
+                    expected = {"fontWeight": "600", "transform": "none"}
                     title = page.locator(".ptitle").evaluate(
                         "el => ({family: getComputedStyle(el).fontFamily, "
                         "weight: getComputedStyle(el).fontWeight})"
@@ -168,6 +168,7 @@ def test_player_and_page_render_custom_loaded_fonts_offline(tmp_path: Path) -> N
                     assert expected["transform"] == kicker
                 else:
                     title_sel, mono_sel = ".pg-head h1", ".pg-head code"
+                    expected = {"fontWeight": "300"}
                     title = page.locator(".pg-head h1").evaluate(
                         "el => ({family: getComputedStyle(el).fontFamily, "
                         "weight: getComputedStyle(el).fontWeight, "
@@ -175,7 +176,7 @@ def test_player_and_page_render_custom_loaded_fonts_offline(tmp_path: Path) -> N
                     )
                     assert title["size"] == "38px"
                 assert "Plus Jakarta Sans" in title["family"], (name, title)
-                assert title["weight"] == "300", (name, title)
+                assert title["weight"] == expected["fontWeight"], (name, title)
 
                 for selector, family in (
                     (title_sel, "Plus Jakarta Sans"),
@@ -220,9 +221,7 @@ def test_review_graphic_html_loads_custom_fonts_offline() -> None:
             root = cdp.send("DOM.getDocument", {"depth": -1})["root"]["nodeId"]
             for selector, family in (
                 ("h1", "Plus Jakarta Sans"),
-                ("b", "JetBrains Mono"),
-                ("code", "JetBrains Mono"),
-                ("footer", "Plus Jakarta Sans"),
+                ("[data-callout]", "Plus Jakarta Sans"),
             ):
                 node = cdp.send("DOM.querySelector", {"nodeId": root, "selector": selector})[
                     "nodeId"
@@ -236,7 +235,7 @@ def test_review_graphic_html_loads_custom_fonts_offline() -> None:
                 "el => ({weight: getComputedStyle(el).fontWeight, "
                 "family: getComputedStyle(el).fontFamily})"
             )
-            assert heading["weight"] == "300", heading
+            assert heading["weight"] == "700", heading
             assert "Plus Jakarta Sans" in heading["family"], heading
             context.close()
         finally:
@@ -265,16 +264,14 @@ def test_font_license_notice_carries_both_complete_ofl_licenses() -> None:
     assert notice.count("TERMINATION") == 2
 
 
-def test_review_graphic_footer_numbers_use_monospaced_slashed_zero() -> None:
+def test_review_graphic_uses_minimal_poster_chrome_not_legacy_footer() -> None:
     from test_stripe_editorial_style import _review_brief
     from xplico.presentation import review_graphic
 
     html = review_graphic.render_html(_review_brief())
-    assert '<span class="num">2</span>' in html
-    assert '<span class="num">3</span>' in html
-    assert (
-        ".num { color:inherit; font-family:var(--mono); font-size:inherit; "
-        "font-variant-numeric: slashed-zero }"
-    ) in html
-    assert "h1, h2, .literal, b, code { font-variant-ligatures:none }" in html
+    assert "data-graphic" in html and "data-slab" in html
+    assert "data-callout" in html and "data-leader" in html
+    for legacy in ("<footer", "coverage-bar", 'class="stats"', 'class="ratio"', 'class="review"'):
+        assert legacy not in html
+    assert '<span class="num">' not in html
     assert "letter-spacing:-0.03em; height:148px" not in html

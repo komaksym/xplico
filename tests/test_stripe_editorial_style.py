@@ -19,6 +19,7 @@ from xplico.presentation import comment, review_graphic
 from xplico.presentation.infographic import BriefLine, InfographicBrief, Relation, gate
 from xplico.styles import (
     CSS_TOKENS,
+    SLAB_TONES,
     STRIPE_EDITORIAL,
     EditorialPalette,
 )
@@ -143,22 +144,16 @@ def _tiny() -> tuple[dict[str, Any], dict[str, Any]]:
 
 def _review_brief() -> InfographicBrief:
     return InfographicBrief(
-        "Discount codes now apply at checkout, before tax.",
+        "Discount Codes at Checkout",
         (
-            BriefLine("headline", "Discount codes now apply at checkout, before tax."),
-            BriefLine("legend", "What changes"),
-            BriefLine("node", "Cart"),
-            BriefLine("item", "Subtotal only"),
-            BriefLine("node", "Checkout"),
-            BriefLine("item", "Discount then tax"),
-            BriefLine("label", "Where to review"),
-            BriefLine("panel", "Does checkout apply the code first?"),
-            BriefLine("row", "cart.py:14"),
-            BriefLine("footer", "Partial coverage · Scenes cite 2 of 3 changed files"),
-            BriefLine("note", "Generated locally by Xplico"),
+            BriefLine("headline", "Discount Codes at Checkout"),
+            BriefLine("node", "Cart Pricing"),
+            BriefLine("node", "Checkout Totals"),
         ),
-        (Relation("Cart", "Checkout", "flow"),),
+        (Relation("Cart Pricing", "Checkout Totals", "flow"),),
         mode="review",
+        tones=("mint", "sky"),
+        layout="structural-breakdown",
     )
 
 
@@ -195,6 +190,17 @@ def test_styles_module_exposes_canonical_stripe_editorial_tokens() -> None:
     assert "--primary: #635bff;" in root_block
     payload = STRIPE_EDITORIAL.as_dict()
     assert payload["name"] == "stripe-editorial"
+
+    assert {
+        name: (tone.top, tone.left, tone.right, tone.accent, tone.ink)
+        for name, tone in SLAB_TONES.items()
+    } == {
+        "mint": ("#EFFAF3", "#B7E4C7", "#D1F2DC", "#059669", "#0F6938"),
+        "lavender": ("#F5F4FF", "#C7C3FF", "#E0DEFF", "#635BFF", "#3F37C9"),
+        "sky": ("#F0F7FF", "#B8DDFB", "#D6EBFF", "#0284C7", "#0B4F8A"),
+        "rose": ("#FFF1F2", "#FECDD3", "#FFE4E6", "#E11D48", "#B42334"),
+        "amber": ("#FEFCE8", "#FDE68A", "#FEF3C7", "#D97706", "#92400E"),
+    }
 
 
 def test_explain_render_page_and_preview_default_to_stripe_editorial(tmp_path: Path) -> None:

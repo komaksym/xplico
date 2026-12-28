@@ -9,6 +9,7 @@
   const look = getComputedStyle(document.documentElement);
   const v = (name, dflt) => look.getPropertyValue(name).trim() || dflt;
   const isSorting = v('--xplico-look', '') === 'sorting';
+  const isSystemView = isSorting || v('--xplico-system-view', '') === '1';
   const C = { blue, green, red, gold, grey, text: v('--xplico-text', '#0a2540'), dim: v('--xplico-dim', '#596980'), bg: v('--xplico-bg', '#ffffff') };
   const sans = v('--sans', '"Plus Jakarta Sans", sans-serif');
   const mono = v('--mono', '"JetBrains Mono", monospace');
@@ -78,6 +79,8 @@
   };
   const buildSortGroup = (svg, x, y, w, h, headH, shape, color, glowId) => {
     const g = S('g', { class: 'sort-node', 'data-sorting-shape': shape, 'data-sorting-active': '0', opacity: 0 }, svg);
+    const nodeFill = C.bg;
+    const divider = v('--hairline', '#2A2A2A');
     const strokes = [];
     let halo = null;
     let emblem = null;
@@ -91,9 +94,9 @@
         [x + w - prow, y + h], [x + prow, y + h], [x - 8, y + h / 2],
       ].map(p => p.map(q => q.toFixed(1)).join(',')).join(' ');
       halo = S('polygon', { ...haloAttrs, points: pts, 'stroke-linejoin': 'round' }, g);
-      const poly = S('polygon', { class: 'sort-diamond', points: pts, fill: '#000000', stroke: color, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, g);
+      const poly = S('polygon', { class: 'sort-diamond', points: pts, fill: nodeFill, stroke: color, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, g);
       strokes.push({ el: poly, len: strokeLen(poly), isPort: false });
-      S('line', { x1: x + prow + 6, x2: x + w - prow - 6, y1: y + headH - 12, y2: y + headH - 12, stroke: '#2A2A2A', 'stroke-width': 1.2 }, g);
+      S('line', { x1: x + prow + 6, x2: x + w - prow - 6, y1: y + headH - 12, y2: y + headH - 12, stroke: divider, 'stroke-width': 1.2 }, g);
       const cx = x + w - 34, cy = y + 32, r = 12;
       emblem = S('polygon', { class: 'sort-emblem', points: `${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`, fill: rgba(color, 0.28), stroke: color, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }, g);
       emblemCenter = [cx, cy];
@@ -101,16 +104,16 @@
       const ry = 10, rx = w / 2, cx = x + rx, topY = y + ry, botY = y + h - ry;
       const bodyD = `M${x},${topY} L${x},${botY} A${rx},${ry} 0 0 0 ${x + w},${botY} L${x + w},${topY}`;
       halo = S('path', { ...haloAttrs, d: bodyD, 'stroke-linejoin': 'round' }, g);
-      const body = S('path', { class: 'sort-bin-body', d: bodyD, fill: '#000000', stroke: color, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, g);
-      const rim = S('ellipse', { class: 'sort-bin-rim', cx, cy: topY, rx, ry, fill: '#000000', stroke: color, 'stroke-width': 2.2 }, g);
+      const body = S('path', { class: 'sort-bin-body', d: bodyD, fill: nodeFill, stroke: color, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, g);
+      const rim = S('ellipse', { class: 'sort-bin-rim', cx, cy: topY, rx, ry, fill: nodeFill, stroke: color, 'stroke-width': 2.2 }, g);
       strokes.push({ el: body, len: strokeLen(body), isPort: false }, { el: rim, len: strokeLen(rim), isPort: false });
     } else {
       halo = S('rect', { ...haloAttrs, x, y, width: w, height: h, rx: 10 }, g);
-      const rect = S('rect', { class: 'sort-rect', x, y, width: w, height: h, rx: 10, fill: '#000000', stroke: color, 'stroke-width': 2.5 }, g);
+      const rect = S('rect', { class: 'sort-rect', x, y, width: w, height: h, rx: 10, fill: nodeFill, stroke: color, 'stroke-width': 2.5 }, g);
       strokes.push({ el: rect, len: strokeLen(rect), isPort: false });
-      S('line', { x1: x + 16, x2: x + w - 16, y1: y + headH - 12, y2: y + headH - 12, stroke: '#2A2A2A', 'stroke-width': 1.2 }, g);
-      const pL = S('circle', { cx: x, cy: y + h / 2, r: 4.5, fill: '#000000', stroke: color, 'stroke-width': 2 }, g);
-      const pR = S('circle', { cx: x + w, cy: y + h / 2, r: 4.5, fill: '#000000', stroke: color, 'stroke-width': 2 }, g);
+      S('line', { x1: x + 16, x2: x + w - 16, y1: y + headH - 12, y2: y + headH - 12, stroke: divider, 'stroke-width': 1.2 }, g);
+      const pL = S('circle', { cx: x, cy: y + h / 2, r: 4.5, fill: nodeFill, stroke: color, 'stroke-width': 2 }, g);
+      const pR = S('circle', { cx: x + w, cy: y + h / 2, r: 4.5, fill: nodeFill, stroke: color, 'stroke-width': 2 }, g);
       strokes.push({ el: pL, len: 0, isPort: true }, { el: pR, len: 0, isPort: true });
     }
     return { g, halo, strokes, emblem, emblemCenter, shape, baseColor: color, cx: x + w / 2, cy: y + h / 2 };
@@ -126,7 +129,7 @@
     } else {
       S('circle', { r: 6.2, fill: color, 'fill-opacity': 0.65, stroke: color, 'stroke-width': 2.2 }, g);
     }
-    S('circle', { r: 2.3, fill: '#ECECEC', opacity: 0.9 }, g);
+    S('circle', { r: 2.3, fill: C.text, opacity: 0.9 }, g);
     return g;
   };
   const makeSortPortRing = (svg, x, y, color) => S('circle', {
@@ -153,10 +156,11 @@
     });
     const meta = D('meta', s.meta, wrap);
     const key = D('ckey', KEY.map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join(''), wrap);
-    const t0 = s.start + 0.5, typing = 1.5;
+    const t0 = s.start + 0.22;
+    const typing = Math.max(1.3, Math.min(2.8, ((s.end - s.start) || 0) * 0.42));
     return t => {
-      kicker.style.opacity = prog(t, s.start + 0.15, 0.5);
-      chars.forEach((c, i) => { c.style.opacity = prog(t, t0 + i * typing / chars.length, 0.2); });
+      kicker.style.opacity = prog(t, s.start, 0.25);
+      chars.forEach((c, i) => { c.style.opacity = prog(t, t0 + i * typing / chars.length, 0.18); });
       meta.style.opacity = prog(t, t0 + typing, 0.5);
       key.style.opacity = prog(t, t0 + typing + 0.3, 0.5);
       segs.forEach(seg => {
@@ -181,21 +185,21 @@
       const color = STATUS[n.status];
       const g = S('g', {}, gN);
       const sortStrokes = [];
-      if (isSorting) {
+      if (isSystemView) {
         const shape = sortShapeOf({ title: `${n.label || ''} ${n.sub || ''}`, shape: n.shape });
         g.dataset.sortingShape = shape;
         if (shape === 'diamond') {
           const prow = 14;
           const pts = [[prow, 0], [n.w - prow, 0], [n.w + 6, n.h / 2], [n.w - prow, n.h], [prow, n.h], [-6, n.h / 2]].map(p => p.join(',')).join(' ');
-          const el = S('polygon', { points: pts, fill: '#000000', stroke: color, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, g);
+          const el = S('polygon', { points: pts, fill: C.bg, stroke: color, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, g);
           sortStrokes.push({ el, len: strokeLen(el) });
         } else if (shape === 'bin') {
           const ry = 8, rx = n.w / 2;
-          const bEl = S('path', { d: `M0,${ry} L0,${n.h - ry} A${rx},${ry} 0 0 0 ${n.w},${n.h - ry} L${n.w},${ry}`, fill: '#000000', stroke: color, 'stroke-width': 2.6 }, g);
-          const rEl = S('ellipse', { cx: rx, cy: ry, rx, ry, fill: '#000000', stroke: color, 'stroke-width': 2.2 }, g);
+          const bEl = S('path', { d: `M0,${ry} L0,${n.h - ry} A${rx},${ry} 0 0 0 ${n.w},${n.h - ry} L${n.w},${ry}`, fill: C.bg, stroke: color, 'stroke-width': 2.6 }, g);
+          const rEl = S('ellipse', { cx: rx, cy: ry, rx, ry, fill: C.bg, stroke: color, 'stroke-width': 2.2 }, g);
           sortStrokes.push({ el: bEl, len: strokeLen(bEl) }, { el: rEl, len: strokeLen(rEl) });
         } else {
-          const el = S('rect', { width: n.w, height: n.h, rx: 10, fill: '#000000', stroke: color, 'stroke-width': 2.5 }, g);
+          const el = S('rect', { width: n.w, height: n.h, rx: 10, fill: C.bg, stroke: color, 'stroke-width': 2.5 }, g);
           sortStrokes.push({ el, len: strokeLen(el) });
         }
       } else {
@@ -203,7 +207,7 @@
       }
       S('text', { x: n.w / 2, y: 45, 'text-anchor': 'middle', class: 'nlabel' }, g).textContent = n.label;
       S('text', { x: n.w / 2, y: 74, 'text-anchor': 'middle', class: 'nsub' }, g).textContent = n.sub;
-      const ring = S('rect', { width: n.w, height: n.h, rx: isSorting ? 10 : 18, fill: 'none', stroke: color, 'stroke-width': 4, opacity: 0 }, g);
+      const ring = S('rect', { width: n.w, height: n.h, rx: isSystemView ? 10 : 18, fill: 'none', stroke: color, 'stroke-width': 4, opacity: 0 }, g);
       const mark = S('g', { opacity: 0 }, g);
       const mc = S('circle', { r: 23, fill: C.bg, stroke: C.red, 'stroke-width': 3 }, mark);
       const mt = S('text', { y: 11, 'text-anchor': 'middle', class: 'mark', fill: C.red }, mark);
@@ -217,18 +221,18 @@
       const dx = Math.max(50, (x2 - x1) * 0.5);
       const color = STATUS[e.status];
       const dStr = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
-      const p = S('path', { d: dStr, fill: 'none', stroke: color, 'stroke-width': isSorting ? 2.8 : (e.status === 'added' ? 4.5 : 3.5), 'stroke-linecap': 'round' }, gE);
+      const p = S('path', { d: dStr, fill: 'none', stroke: color, 'stroke-width': isSystemView ? 2.8 : (e.status === 'added' ? 4.5 : 3.5), 'stroke-linecap': 'round' }, gE);
       const L = p.getTotalLength();
       p.style.strokeDasharray = `${L} ${L}`;
       p.style.strokeDashoffset = L;
-      const sortFlow = isSorting ? S('path', { class: 'sort-flow', d: dStr, fill: 'none', stroke: color, 'stroke-width': 2.6, 'stroke-dasharray': '6 14', 'stroke-linecap': 'round', opacity: 0 }, gE) : null;
+      const sortFlow = isSystemView ? S('path', { class: 'sort-flow', d: dStr, fill: 'none', stroke: color, 'stroke-width': 2.6, 'stroke-dasharray': '6 14', 'stroke-linecap': 'round', opacity: 0 }, gE) : null;
       const end = p.getPointAtLength(L), pre = p.getPointAtLength(Math.max(0, L - 3));
       const ang = Math.atan2(end.y - pre.y, end.x - pre.x) * 180 / Math.PI;
       const head = S('path', { d: 'M-2,-10 L16,0 L-2,10 Z', fill: color, opacity: 0, transform: `translate(${end.x},${end.y}) rotate(${ang})` }, gE);
-      const sortTokens = isSorting
+      const sortTokens = isSystemView
         ? [0, 1 / 3, 2 / 3].map(offset => ({ g: makeSortToken(gT, color, e.status === 'removed', `glow${s.i}`), offset: (offset + idx * 0.17) % 1 }))
         : [];
-      const sortPortRing = isSorting ? makeSortPortRing(gT, end.x, end.y, color) : null;
+      const sortPortRing = isSystemView ? makeSortPortRing(gT, end.x, end.y, color) : null;
       edges[e.s + '>' + e.t] = { e, p, L, head, at: Infinity, sortFlow, sortTokens, sortPortRing };
     });
 
@@ -467,73 +471,144 @@
   };
   const textW = (f, text) => measure(f.upper ? String(text || '').toUpperCase() : text, f.font) + String(text || '').length * f.ls + f.side + 6;
   // The baseline heads (124 with a subtitle, 82 without) stay the floor, so the dark look keeps its layout.
-  const groupHead = (s, g) => s.head || Math.max(g.sub ? 124 : 82, HF ? Math.ceil(HF.gt.h + (g.sub ? HF.gs.h + 28 : 31)) : 0);
-  const groupH = (s, g) => { const n = Math.max(1, g.items.filter(it => !it.outside).length); return g.row ? groupHead(s, g) + IH + PAD : groupHead(s, g) + n * (IH + GAP) - GAP + PAD; };
+  const groupHead = (s, g, scale = 1) => s.head ? Math.round(s.head * scale) : Math.round(Math.max(g.sub ? 124 : 82, HF ? Math.ceil(HF.gt.h + (g.sub ? HF.gs.h + 28 : 31)) : 0) * scale);
+  const groupH = (s, g, pad = PAD, ih = IH, gap = GAP, scale = 1) => {
+    const n = Math.max(1, g.items.filter(it => !it.outside).length);
+    return g.row ? groupHead(s, g, scale) + ih + pad : groupHead(s, g, scale) + n * (ih + gap) - gap + pad;
+  };
 
   // Groups without x/y are placed by column (`col`, default 0), stacked and centred, so a board never authors pixels.
   // Arrow labels reserve room in the gap between adjacent columns before the columns are placed.
+  // Oversized layouts shrink font size, padding, gaps, and box widths proportionally so nothing ever leaves [80..1840].
   const autoLayout = (s, labelW) => {
-    const cols = [];
-    s.groups.forEach(g => {
-      const inside = Math.max(1, g.items.filter(it => !it.outside).length), out = g.items.length - g.items.filter(it => !it.outside).length;
-      const iw = Math.max(g.row ? 150 : 220, ...g.items.map(it => Math.max(measure(it.text, `500 40px ${mono}`) + (g.row ? 40 : 54),
-        it.label ? measure(HF.pl.upper ? it.label.toUpperCase() : it.label, HF.pl.font) + it.label.length * HF.pl.ls + 40 : 0)));
-      g.w = g.w || Math.ceil(Math.max(g.row ? 2 * PAD + inside * iw + (inside - 1) * GAP : 2 * PAD + iw,
-        textW(HF.gt, g.title), g.sub ? textW(HF.gs, g.sub) : 0));
-      const iwF = g.row ? (g.w - 2 * PAD - (inside - 1) * GAP) / inside : g.w - 2 * PAD;
-      g.fw = g.w + (g.row && out ? 18 + out * (iwF + GAP) - GAP : 0);
-      g.fh = groupH(s, g) + (!g.row && out ? 18 + out * (IH + GAP) - GAP : 0);
-      (cols[g.col || 0] = cols[g.col || 0] || []).push(g);
-    });
-    const list = cols.filter(Boolean), colW = list.map(c => Math.max(...c.map(g => g.fw)));
-    const sumW = colW.reduce((a, b) => a + b, 0);
-    const baseGap = list.length > 1 ? Math.max(90, Math.min(300, (1720 - sumW) / (list.length - 1))) : 0;
-    const need = list.slice(1).map(() => 0);
-    if (labelW && list.length > 1) {
-      const colOf = new Map();
-      list.forEach((c, j) => c.forEach(g => colOf.set(g, j)));
-      const owner = {};
-      s.groups.forEach(g => { owner[g.id] = g; g.items.forEach(it => { owner[it.id] = g; }); });
-      (s.cues || []).forEach(c => {
-        if (c.do !== 'arrow' || !c.label) return;
-        const a = owner[c.from], b = owner[c.to];
-        if (!a || !b) return;
-        const ia = colOf.get(a), ib = colOf.get(b);
-        if (ia == null || ib == null || Math.abs(ia - ib) !== 1) return;
-        need[Math.min(ia, ib)] = Math.max(need[Math.min(ia, ib)], labelW(fmt(c.label)) + 20);
+    const SAFE_L = 80, MAX_W = 1760;
+    const hasHeading = !!(s.heading || s.label);
+    const SAFE_TOP = hasHeading ? 228 : 130;
+    const SAFE_BOT = 842;
+    const MAX_H = SAFE_BOT - SAFE_TOP;
+    const explicitW = new Map(s.groups.map(g => [g, g.w || 0]));
+
+    const runPass = (scale, allowGapShrink = false) => {
+      const monoSize = Math.max(18, Math.floor(40 * scale));
+      const pad = Math.max(12, Math.round(PAD * scale));
+      const ih = Math.max(50, Math.round(IH * scale));
+      const gap = Math.max(10, Math.round(GAP * scale));
+      const colGapY = Math.max(24, Math.round(56 * scale));
+      const minGapFloor = allowGapShrink ? 36 : Math.max(52, Math.round(90 * scale));
+      const cols = [];
+      s.groups.forEach(g => {
+        const inside = Math.max(1, g.items.filter(it => !it.outside).length);
+        const out = g.items.length - g.items.filter(it => !it.outside).length;
+        const iw = Math.max(Math.round((g.row ? 150 : 220) * scale), ...g.items.map(it => Math.max(
+          measure(it.text, `500 ${monoSize}px ${mono}`) + Math.round((g.row ? 40 : 54) * scale),
+          it.label ? measure(HF.pl.upper ? it.label.toUpperCase() : it.label, HF.pl.font) + it.label.length * HF.pl.ls + 40 : 0,
+        )));
+        const baseW = explicitW.get(g) || Math.ceil(Math.max(
+          g.row ? 2 * pad + inside * iw + (inside - 1) * gap : 2 * pad + iw,
+          textW(HF.gt, g.title) * (scale < 1 ? Math.max(0.75, scale) : 1),
+          g.sub ? textW(HF.gs, g.sub) * (scale < 1 ? Math.max(0.75, scale) : 1) : 0,
+        ));
+        g.w = baseW;
+        const iwF = g.row ? (g.w - 2 * pad - (inside - 1) * gap) / inside : g.w - 2 * pad;
+        g.fw = g.w + (g.row && out ? Math.round(18 * scale) + out * (iwF + gap) - gap : 0);
+        g.fh = groupH(s, g, pad, ih, gap, scale) + (!g.row && out ? Math.round(18 * scale) + out * (ih + gap) - gap : 0);
+        g._pad = pad; g._ih = ih; g._gap = gap; g._head = groupHead(s, g, scale); g._font = monoSize; g._scale = scale;
+        (cols[g.col || 0] = cols[g.col || 0] || []).push(g);
       });
-    }
-    let gaps = need.map(() => baseGap);
-    if (list.length > 1) {
-      const minGaps = need.map(n => Math.max(90, n));
-      const minTotal = sumW + minGaps.reduce((a, b) => a + b, 0);
-      if (minTotal <= 1860) {
-        gaps = minGaps.slice();
-        if (minTotal < 1720) {
-          const add = (1720 - minTotal) / gaps.length;
-          gaps = gaps.map(g => g < 300 ? Math.min(300, g + add) : g);
-        }
-      } else {
-        let total = sumW + gaps.reduce((a, b) => a + b, 0);
-        const order = need.map((n, j) => ({ j, extra: Math.max(0, n - gaps[j]) }))
-          .filter(x => x.extra > 0).sort((a, b) => a.extra - b.extra);
-        for (const x of order) {
-          if (total + x.extra > 1860) continue;
-          gaps[x.j] += x.extra; total += x.extra;
+      const list = cols.filter(Boolean);
+      const colW = list.map(c => Math.max(...c.map(g => g.fw)));
+      const sumW = colW.reduce((a, b) => a + b, 0);
+      const baseGap = list.length > 1 ? Math.max(minGapFloor, Math.min(300, (1720 - sumW) / (list.length - 1))) : 0;
+      const need = list.slice(1).map(() => 0);
+      if (labelW && list.length > 1) {
+        const colOf = new Map();
+        list.forEach((c, j) => c.forEach(g => colOf.set(g, j)));
+        const owner = {};
+        s.groups.forEach(g => { owner[g.id] = g; g.items.forEach(it => { owner[it.id] = g; }); });
+        (s.cues || []).forEach(c => {
+          if (c.do !== 'arrow' || !c.label) return;
+          const a = owner[c.from], b = owner[c.to];
+          if (!a || !b) return;
+          const ia = colOf.get(a), ib = colOf.get(b);
+          if (ia == null || ib == null || Math.abs(ia - ib) !== 1) return;
+          need[Math.min(ia, ib)] = Math.max(need[Math.min(ia, ib)], labelW(fmt(c.label)) + 20);
+        });
+      }
+      let gaps = need.map(() => baseGap);
+      let minTotal = sumW;
+      if (list.length > 1) {
+        const minGaps = need.map(n => Math.max(minGapFloor, n));
+        minTotal = sumW + minGaps.reduce((a, b) => a + b, 0);
+        if (minTotal <= MAX_W) {
+          gaps = minGaps.slice();
+          if (minTotal < 1720) {
+            const add = (1720 - minTotal) / gaps.length;
+            gaps = gaps.map(g => g < 300 ? Math.min(300, g + add) : g);
+          }
+        } else {
+          let total = sumW + gaps.reduce((a, b) => a + b, 0);
+          const order = need.map((n, j) => ({ j, extra: Math.max(0, n - gaps[j]) }))
+            .filter(x => x.extra > 0).sort((a, b) => a.extra - b.extra);
+          for (const x of order) {
+            if (total + x.extra > MAX_W) continue;
+            gaps[x.j] += x.extra; total += x.extra;
+          }
         }
       }
+      const totalW = sumW + gaps.reduce((a, b) => a + b, 0);
+      const colHs = list.map(c => c.reduce((a, g) => a + g.fh, 0) + colGapY * (c.length - 1));
+      const maxH = colHs.length ? Math.max(...colHs) : 0;
+      return { list, colW, sumW, gaps, totalW, minTotal, colGapY, maxH };
+    };
+
+    let scale = 1;
+    let res = runPass(scale, false);
+    for (let iter = 0; iter < 4 && (res.totalW > MAX_W || res.minTotal > MAX_W || res.maxH > MAX_H); iter++) {
+      const needW = Math.max(res.totalW, res.minTotal);
+      const kW = needW > 0 ? MAX_W / needW : 1;
+      const kH = res.maxH > 0 ? MAX_H / res.maxH : 1;
+      scale = Math.max(0.45, scale * Math.min(kW, kH) * (iter > 0 ? 0.96 : 0.99));
+      res = runPass(scale, iter >= 2);
     }
-    const totalW = sumW + gaps.reduce((a, b) => a + b, 0);
-    let x = (W - totalW) / 2;
+    if (res.totalW > MAX_W && res.list.length > 0) {
+      const gapSum = res.gaps.reduce((a, b) => a + b, 0);
+      const maxGaps = res.list.length > 1 ? res.list.length - 1 : 0;
+      const targetGapSum = Math.min(gapSum, maxGaps * 52);
+      if (maxGaps > 0 && gapSum > targetGapSum) {
+        const gScale = targetGapSum / gapSum;
+        res.gaps = res.gaps.map(g => Math.max(24, Math.floor(g * gScale)));
+      }
+      const curGapSum = res.gaps.reduce((a, b) => a + b, 0);
+      const availSumW = Math.max(200, MAX_W - curGapSum);
+      if (res.sumW > availSumW) {
+        const wRatio = availSumW / res.sumW;
+        res.list.forEach((c, j) => {
+          c.forEach(g => {
+            g.w = Math.max(120, Math.floor(g.w * wRatio));
+            g.fw = Math.max(120, Math.floor(g.fw * wRatio));
+            g._font = Math.max(16, Math.floor((g._font || 40) * wRatio));
+          });
+          res.colW[j] = Math.max(...c.map(g => g.fw));
+        });
+        res.sumW = res.colW.reduce((a, b) => a + b, 0);
+      }
+      res.totalW = res.sumW + res.gaps.reduce((a, b) => a + b, 0);
+    }
+    let x = Math.max(SAFE_L, Math.min(W - SAFE_L - res.totalW, (W - res.totalW) / 2));
     // Align all columns to the tallest column's top so group titles, subtitles
     // and first pills share one baseline row across the stage. Centering each
     // column independently staggers the headers and lets short cards drift down.
-    const colHs = list.map(c => c.reduce((a, g) => a + g.fh, 0) + 56 * (c.length - 1));
-    const topY = list.length ? Math.max(130, 480 - Math.max(...colHs) / 2) : 130;
-    list.forEach((c, j) => {
+    const topY = res.list.length
+      ? Math.max(SAFE_TOP, Math.round(hasHeading ? SAFE_TOP + Math.max(0, (MAX_H - res.maxH) / 2) : Math.max(130, 480 - res.maxH / 2)))
+      : SAFE_TOP;
+    res.list.forEach((c, j) => {
       let y = topY;
-      c.forEach(g => { g.x = Math.round(c.length > 1 ? x : x + (colW[j] - g.fw) / 2); g.y = Math.round(y); y += g.fh + 56; });
-      x += colW[j] + (gaps[j] || 0);
+      c.forEach(g => {
+        g.x = Math.round(c.length > 1 ? x : x + (res.colW[j] - g.fw) / 2);
+        g.y = Math.round(y);
+        y += g.fh + res.colGapY;
+      });
+      x += res.colW[j] + (res.gaps[j] || 0);
     });
   };
 
@@ -632,15 +707,17 @@
       if (!cue) throw new Error('Missing diagram cue: ' + at);
       return cue.t;
     };
-    const label = (layer, x, y, text, fill = C.text, size = 42) => {
-      S('text', {x, y, fill, 'font-size': size, 'text-anchor': 'middle'}, layer).textContent = text;
+    const label = (layer, x, y, text, fill = C.text, size = 42, weight = 500) => {
+      S('text', {x, y, fill, 'font-size': size, 'font-weight': weight, 'text-anchor': 'middle'}, layer).textContent = text;
     };
-    const reveal = (el, at) => jobs.push(t => el.setAttribute('opacity', prog(t, at, .55)));
+    const reveal = (el, at, dur = .55) => jobs.push(t => el.setAttribute('opacity', prog(t, at, dur)));
     const move = (el, x, y, at, duration) => jobs.push(t => {
       const k = prog(t, at, duration);
       el.setAttribute('transform', 'translate(' + k*x + ' ' + k*y + ')');
     });
-    label(svg, 960, 198, s.diagram.heading, C.text, 64);
+    const headingEl = S('text', {x: 960, y: 198, fill: C.text, 'font-size': 64, 'font-weight': 600, 'text-anchor': 'middle'}, svg);
+    headingEl.textContent = s.diagram.heading;
+    reveal(headingEl, s.start, .24);
     for (const part of s.diagram.parts) {
       const {x = 0, y = 0, kind, delay = 0} = part;
       const at = time(part.at) + delay;
@@ -652,14 +729,17 @@
       const box = (x, y, width, height, fill = color, opacity = .08, rx = 9) =>
         S('rect', {x, y, width, height, rx, stroke: fill, 'stroke-width': 4,
           fill, 'fill-opacity': opacity}, layer);
-      const flow = (d, start, duration, ink, count, gap) => {
+      const flow = (d, start, duration, ink, count, gap, loop = true) => {
         const track = path(d, C.blue, 4);
         track.setAttribute('opacity', .48);
         const length = track.getTotalLength();
         for (let i = 0; i < count; i++) {
           const token = makeSortToken(layer, ink, false, null);
           jobs.push(t => {
-            const u = (t - start - i*gap) / duration;
+            const rawU = (t - start - i*gap) / duration;
+            if (rawU < 0) { token.setAttribute('opacity', 0); return; }
+            const u = loop ? (rawU % 1) : rawU;
+            if (u > 1) { token.setAttribute('opacity', 0); return; }
             const p = track.getPointAtLength(clamp(u)*length);
             token.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ') scale(1.65)');
             token.setAttribute('opacity', clamp(12*Math.min(u, 1-u)));
@@ -673,7 +753,7 @@
           break;
         case 'flow':
           flow(part.path, at + (part.wait ?? 0), part.duration ?? 1.5, color,
-            part.count ?? 3, part.gap ?? .43);
+            part.count ?? 3, part.gap ?? .43, part.loop !== false);
           break;
         case 'streams':
           part.colors.forEach((ink, i) => {
@@ -778,16 +858,27 @@
       'stroke-linecap':'round', 'stroke-linejoin':'round'}, root);
     const jobs = [], points = new Map();
     const arrows = s.cues.filter(c => c.do === 'arrow');
+    const headingText = s.heading || s.label || '';
+    if (headingText) {
+      const headEl = S('text', {x:960, y:186, fill:C.text, 'font-size':60, 'font-weight':600,
+        'text-anchor':'middle', class:'oplabel'}, svg);
+      headEl.textContent = headingText;
+      jobs.push(t => headEl.setAttribute('opacity', prog(t, s.start, .24)));
+    }
     for (const g of s.groups) {
       const peers = s.groups.filter(p => p.col === g.col);
       const x = 340 + g.col * 620;
-      const y = peers.length === 1 ? 480 : 285 + peers.indexOf(g)*375;
+      const y = headingText
+        ? (peers.length === 1 ? 520 : 365 + peers.indexOf(g)*325)
+        : (peers.length === 1 ? 480 : 285 + peers.indexOf(g)*375);
+      const iconScale = headingText && peers.length > 1 ? 0.86 : 1;
       points.set(g.id, {x,y});
       const incoming = arrows.filter(c => c.to === g.id);
-      const at = incoming.length ? Math.min(...incoming.map(c => c.t)) - .4 : s.start;
+      const at = incoming.length ? Math.min(s.start + .35, Math.min(...incoming.map(c => c.t)) - .35) : s.start;
       const color = [C.blue,C.gold,C.green][g.col];
       const layer = S('g', {transform:'translate('+x+' '+y+')'}, svg);
-      const icon = S('g', {fill:'none', stroke:color, 'stroke-width':5}, layer);
+      const icon = S('g', {fill:'none', stroke:color, 'stroke-width':5,
+        transform: iconScale < 1 ? 'scale('+iconScale+')' : ''}, layer);
       operation(icon, g.title, color, at, jobs);
       for (const cue of s.cues.filter(c => c.id === g.id || g.items.some(i => i.id === c.id))) {
         const tone = TONE[cue.tone] || color;
@@ -800,20 +891,20 @@
           jobs.push(t => ring.setAttribute('opacity',prog(t,cue.t,.25)*(1-prog(t,cue.t+.5,.8))));
         }
       }
-      const label = S('text', {y:-128, fill:color, 'font-size':46, 'text-anchor':'middle', class:'oplabel'}, layer);
+      const label = S('text', {y: Math.round(-128 * iconScale), fill:color, 'font-size':44, 'text-anchor':'middle', class:'oplabel'}, layer);
       label.textContent = g.title;
       const len = label.getComputedTextLength();
-      if (len > 560) {
-        const fs = parseFloat(getComputedStyle(label).fontSize) || 46;
-        label.style.fontSize = (fs * 560 / len) + 'px';
+      if (len > 520) {
+        const fs = parseFloat(getComputedStyle(label).fontSize) || 44;
+        label.style.fontSize = (fs * 520 / len) + 'px';
       }
-      jobs.push(t => layer.setAttribute('opacity',prog(t,at,.45)));
+      jobs.push(t => layer.setAttribute('opacity',prog(t,at,.30)));
       const items = g.items.filter(it => it.line);
       if (window.XPLICO && items.length) {
         const row = D('source-chips', '', root);
         row.style.left = x + 'px';
-        row.style.top = (y + 112) + 'px';
-        jobs.push(t => row.style.opacity = prog(t, at, .45));
+        row.style.top = (y + Math.round(112 * iconScale)) + 'px';
+        jobs.push(t => row.style.opacity = prog(t, at, .35));
         items.forEach((it, i) => {
           const base = String(it.line).split(':')[0].split('/').pop() || ('Source ' + (i + 1));
           const text = String(it.text || '').replace(/:\d+\b/g, '').trim();
@@ -839,14 +930,25 @@
         label.style.fontSize = (afs * 300 / alen) + 'px';
       }
       jobs.push(t => label.setAttribute('opacity',prog(t,c.t-.3)));
-      const duration=Math.max(.35,Math.min(1.7,(s.fade[0]-c.t)*.55));
+      const duration=Math.max(1.2,Math.min(2.2,(s.fade[0]-c.t)*.45));
       jobs.push(t => path.setAttribute('opacity',.55*prog(t,c.t-.3)));
-      for (let i=0;i<5;i++) {
+      const flowLine = S('path', {class:'sort-flow', d:path.getAttribute('d'), fill:'none',
+        stroke:c.tone === 'bad' ? C.red : C.gold, 'stroke-width':2.6, 'stroke-dasharray':'6 14',
+        'stroke-linecap':'round', opacity:0}, svg);
+      jobs.push(t => {
+        const on = prog(t, c.t - .2, .3);
+        flowLine.setAttribute('opacity', (on * .55).toFixed(3));
+        flowLine.style.strokeDashoffset = (-((t * 48) % 20)).toFixed(2);
+      });
+      for (let i=0;i<4;i++) {
         const token=makeSortToken(svg, c.tone === 'bad' ? C.red : C.gold, false, null);
         jobs.push(t => {
-          const u=(t-c.t)/duration-i*.19, p=path.getPointAtLength(clamp(u)*length);
-          token.setAttribute('transform','translate('+p.x+' '+p.y+') scale(1.6)');
-          token.setAttribute('opacity',clamp(12*Math.min(u,1-u)));
+          const rawU=(t-c.t)/duration+i*.25;
+          if (rawU < 0 || t >= s.end) { token.setAttribute('opacity', 0); return; }
+          const u = rawU % 1;
+          const p=path.getPointAtLength(clamp(u)*length);
+          token.setAttribute('transform','translate('+p.x.toFixed(1)+' '+p.y.toFixed(1)+') scale(1.55)');
+          token.setAttribute('opacity',clamp(10*Math.min(u,1-u)));
         });
       }
     }
@@ -856,41 +958,54 @@
   MAKERS.groups = (s, root) => {
     const groups = {}, items = {}, flies = [], arrows = [], marks = [], notes = [];
     const tones = t => TONE[t] || C.blue;
+    const headingText = s.heading || s.label || '';
+    const headingEl = headingText ? D('sheading', esc(headingText), root) : null;
     headFonts(root);
     const probe = D('galabel', '', root);
     Object.assign(probe.style, { visibility: 'hidden', opacity: '0', left: '0px', top: '0px', transform: 'none' });
     const labelW = html => { probe.innerHTML = html; return probe.offsetWidth; };
     if (s.groups.some(g => g.x == null)) autoLayout(s, labelW);
     probe.remove();
-    const sortSvg = isSorting ? S('svg', { class: 'sort-layer', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root) : null;
+    const sortSvg = isSystemView ? S('svg', { class: 'sort-layer', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root) : null;
     const sortGlowId = sortSvg ? ensureSortGlow(sortSvg, `sortGlow${s.i}`) : null;
-    const sortTopo = isSorting ? sortTopology(s) : null;
+    const sortTopo = isSystemView ? sortTopology(s) : null;
 
     s.groups.forEach((g, idx) => {
-      const HEAD = groupHead(s, g);
+      const pad = g._pad != null ? g._pad : PAD;
+      const ih = g._ih != null ? g._ih : IH;
+      const gap = g._gap != null ? g._gap : GAP;
+      const font = g._font != null ? g._font : 40;
+      const HEAD = g._head != null ? g._head : groupHead(s, g);
       const inside = Math.max(1, g.items.filter(it => !it.outside).length);
-      const iw = g.row ? (g.w - 2 * PAD - (inside - 1) * GAP) / inside : g.w - 2 * PAD;
-      const h = groupH(s, g);
-      const shape = isSorting ? sortShapeOf(g, sortTopo) : null;
+      const iw = g.row ? (g.w - 2 * pad - (inside - 1) * gap) / inside : g.w - 2 * pad;
+      const h = groupH(s, g, pad, ih, gap, g._scale || 1);
+      const shape = isSystemView ? sortShapeOf(g, sortTopo) : null;
       const baseColor = shape === 'bin' ? C.gold : C.blue;
       const sortNode = sortSvg ? buildSortGroup(sortSvg, g.x, g.y, g.w, h, HEAD, shape, baseColor, sortGlowId) : null;
       const el = D('grp', `<div class="gt">${esc(g.title)}</div>${g.sub ? `<div class="gs">${fmt(g.sub)}</div>` : ''}`, root);
       el.dataset.id = g.id;
       if (shape) el.dataset.sortingShape = shape;
       Object.assign(el.style, { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: h + 'px' });
+      if (g._scale && g._scale < 0.99) {
+        const gt = el.querySelector('.gt'), gs = el.querySelector('.gs');
+        const hs = Math.max(0.72, g._scale);
+        if (gt) gt.style.fontSize = Math.round(24 * hs) + 'px';
+        if (gs) gs.style.fontSize = Math.round(31 * hs) + 'px';
+      }
       const G = groups[g.id] = { id: g.id, el, x: g.x, y: g.y, w: g.w, h, show: Infinity, tone: g.tone ? [{ t: -Infinity, v: g.tone }] : [], flash: [], sortNode, sortStagger: idx * 0.14, dimFactor: 1, items: [] };
       let k = 0, o = 0;
       g.items.forEach(it => {
         const n = it.outside ? o++ : k++, w = iw;
-        const x = !g.row ? g.x + PAD : it.outside ? g.x + g.w + 18 + n * (iw + GAP) : g.x + PAD + n * (iw + GAP);
-        const y = g.row ? g.y + HEAD : it.outside ? g.y + h + 18 + n * (IH + GAP) : g.y + HEAD + n * (IH + GAP);
+        const x = !g.row ? g.x + pad : it.outside ? g.x + g.w + Math.round(18 * (g._scale || 1)) + n * (iw + gap) : g.x + pad + n * (iw + gap);
+        const y = g.row ? g.y + HEAD : it.outside ? g.y + h + Math.round(18 * (g._scale || 1)) + n * (ih + gap) : g.y + HEAD + n * (ih + gap);
         const pel = D('pill' + (it.kind === 'slot' ? ' slot' : '') + (g.row ? ' seat' : ''), `<span class="pt">${esc(it.text)}</span>${it.label ? `<span class="plabel">${esc(it.label)}</span>` : ''}`, root);
-        Object.assign(pel.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: IH + 'px' });
+        Object.assign(pel.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: ih + 'px' });
+        if (font < 40) Object.assign(pel.style, { fontSize: font + 'px', paddingLeft: Math.round(pad * 0.8) + 'px', paddingRight: Math.round(pad * 0.8) + 'px' });
         pel.dataset.id = it.id;
         const label = pel.querySelector('.plabel');
         if (label) label.style.color = tones(it.labelTone || it.tone || g.tone || 'bad');
         const tone = it.tone || g.tone || null;
-        const I = items[it.id] = { it, el: pel, label, x, y, w, h: IH, G, k: k + o, show: Infinity, fill: it.kind === 'slot' ? Infinity : -Infinity, tone: tone ? [{ t: -Infinity, v: tone }] : [], strike: Infinity, flash: [] };
+        const I = items[it.id] = { it, el: pel, label, x, y, w, h: ih, font, G, k: k + o, show: Infinity, fill: it.kind === 'slot' ? Infinity : -Infinity, tone: tone ? [{ t: -Infinity, v: tone }] : [], strike: Infinity, flash: [] };
         G.items.push(I);
       });
     });
@@ -899,7 +1014,7 @@
     const groupOf = id => groups[id] ? id : (items[id] ? items[id].G.id : null);
     const rawFocus = [];
     const addFocus = (t, ids) => {
-      if (!isSorting) return;
+      if (!isSystemView) return;
       const gids = ids.map(groupOf).filter(Boolean);
       if (gids.length) rawFocus.push({ t, ids: gids });
     };
@@ -932,30 +1047,48 @@
         // An arrow relates two boxes: it draws from the source edge to the target edge, and nothing moves or changes text.
         const A = box(c.from), B = box(c.to), color = tones(c.tone || 'info');
         const mid = R => [R.x + R.w / 2, R.y + R.h / 2];
-        const edge = (R, from, to) => {
-          const dx = to[0] - from[0], dy = to[1] - from[1], len = Math.hypot(dx, dy) || 1;
-          const k = Math.min(dx ? R.w / 2 / Math.abs(dx) : Infinity, dy ? R.h / 2 / Math.abs(dy) : Infinity);
-          return [from[0] + dx * k + dx / len * 6, from[1] + dy * k + dy / len * 6];
-        };
-        const [x1, y1] = edge(A, mid(A), mid(B)), [x2, y2] = edge(B, mid(B), mid(A));
-        const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len, HL = 28, HW = 15;
-        const bx = x2 - ux * HL, by = y2 - uy * HL;
+        const mA = mid(A), mB = mid(B);
+        const horizontal = Math.abs(mB[0] - mA[0]) > Math.max(A.w, B.w) * 0.45;
+        let x1, y1, x2, y2;
+        if (horizontal) {
+          const right = mB[0] >= mA[0];
+          x1 = right ? A.x + A.w + 6 : A.x - 6;
+          y1 = mA[1];
+          x2 = right ? B.x - 6 : B.x + B.w + 6;
+          y2 = mB[1];
+        } else {
+          const edge = (R, from, to) => {
+            const dx = to[0] - from[0], dy = to[1] - from[1], len = Math.hypot(dx, dy) || 1;
+            const k = Math.min(dx ? R.w / 2 / Math.abs(dx) : Infinity, dy ? R.h / 2 / Math.abs(dy) : Infinity);
+            return [from[0] + dx * k + dx / len * 6, from[1] + dy * k + dy / len * 6];
+          };
+          [x1, y1] = edge(A, mA, mB);
+          [x2, y2] = edge(B, mB, mA);
+        }
+        const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len, HL = 24, HW = 13;
+        const cx = (x1 + x2) / 2;
+        const dStr = horizontal
+          ? `M${x1.toFixed(1)},${y1.toFixed(1)} C${cx.toFixed(1)},${y1.toFixed(1)} ${cx.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
+          : `M${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)}`;
         const svg = S('svg', { class: 'garrow', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
         Object.assign(svg.dataset, { from: c.from, to: c.to, x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1) });
-        const shaft = S('line', { class: 'shaft', x1, y1, x2: x1, y2: y1, stroke: color, 'stroke-width': isSorting ? 3 : 6, 'stroke-linecap': 'round' }, svg);
-        const flow = isSorting ? S('line', { class: 'sort-flow', x1, y1, x2: x1, y2: y1, stroke: color, 'stroke-width': 2.6, 'stroke-dasharray': '6 14', 'stroke-linecap': 'round', opacity: 0.6 }, svg) : null;
-        const head = S('polygon', { class: 'head', fill: color,
-          points: [[x2, y2], [bx - uy * HW, by + ux * HW], [bx + uy * HW, by - ux * HW]].map(p => p.map(v => v.toFixed(1)).join(',')).join(' ') }, svg);
-        const tokens = isSorting
+        const shaft = S('path', { class: 'shaft', d: dStr, fill: 'none', stroke: color, 'stroke-width': isSystemView ? 3 : 5, 'stroke-linecap': 'round' }, svg);
+        const pathLen = shaft.getTotalLength() || len;
+        const shaftMax = Math.max(0, pathLen - HL * 0.65);
+        shaft.style.strokeDasharray = `${pathLen.toFixed(1)} ${pathLen.toFixed(1)}`;
+        shaft.style.strokeDashoffset = pathLen.toFixed(1);
+        const flow = isSystemView ? S('path', { class: 'sort-flow', d: dStr, fill: 'none', stroke: color, 'stroke-width': 2.6, 'stroke-dasharray': '6 14', 'stroke-linecap': 'round', opacity: 0 }, svg) : null;
+        const head = S('polygon', { class: 'head', fill: color, points: `${HL * 0.35},0 ${-HL * 0.65},${-HW} ${-HL * 0.65},${HW}` }, svg);
+        const tokens = isSystemView
           ? [0, 1 / 3, 2 / 3].map(offset => ({ g: makeSortToken(svg, color, c.tone === 'bad', sortGlowId), offset }))
           : [];
-        const portRing = isSorting ? makeSortPortRing(svg, x2, y2, color) : null;
+        const portRing = isSystemView ? makeSortPortRing(svg, x2, y2, color) : null;
         let label = null;
         if (c.label) {
           label = D('galabel', fmt(c.label), root);
           label.style.color = color; label.style.borderColor = color;
         }
-        arrows.push({ svg, shaft, flow, head, tokens, portRing, label, x1, y1, x2, y2, bx, by, ux, uy,
+        arrows.push({ svg, shaft, pathLen, shaftMax, flow, head, tokens, portRing, label, x1, y1, x2, y2, ux, uy,
           A, B, GA: groups[groupOf(c.from)] || null, GB: groups[groupOf(c.to)] || null,
           t: c.t, until: c.until != null ? c.until : Infinity });
         addFocus(c.t, [c.from, c.to]);
@@ -982,7 +1115,7 @@
     const placeArrowLabels = () => {
       const FRAME = { left: 34, top: 100, right: W - 34, bottom: 858 };
       const groupPad = G => {
-        if (!isSorting) return 10;
+        if (!isSystemView) return 10;
         const shape = G.el.dataset.sortingShape;
         return Math.ceil(Math.max(G.w, G.h) * 0.0125) + 16 + (shape === 'diamond' ? 8 : 0);
       };
@@ -1109,10 +1242,15 @@
       }
     });
 
-    Object.values(groups).forEach(G => { if (G.show === Infinity) G.show = s.start + 0.2; });
+    const groupList = Object.values(groups);
+    groupList.forEach(G => { if (G.show === Infinity) G.show = s.start; });
+    if (groupList.length) {
+      const firstG = groupList.reduce((best, G) => (G.show < best.show ? G : best), groupList[0]);
+      if (firstG.show > s.start + 0.05) firstG.show = s.start;
+    }
     Object.values(items).forEach(I => {
-      if (I.show === Infinity && I.fill === -Infinity) I.show = I.G.show + 0.2 + I.k * 0.12;
-      if (I.it.kind === 'slot') I.show = Math.min(I.show, I.G.show + 0.2 + I.k * 0.12);
+      if (I.show === Infinity && I.fill === -Infinity) I.show = I.G.show + 0.08 + I.k * 0.08;
+      if (I.it.kind === 'slot') I.show = Math.min(I.show, I.G.show + 0.08 + I.k * 0.08);
     });
 
     const toneAt = (list, t) => { let v = null; list.forEach(x => { if (t >= x.t) v = x.v; }); return v; };
@@ -1122,8 +1260,9 @@
       el.style.boxShadow = a > 0 ? `0 0 ${36 * a}px ${10 * a}px ${rgba(c, 0.6 * a)}` : '';
     };
     return t => {
+      if (headingEl) headingEl.style.opacity = prog(t, s.start, 0.24);
       let curFocus = null;
-      if (isSorting) {
+      if (isSystemView) {
         for (let i = 0; i < focusEvents.length; i++) {
           if (t >= focusEvents[i].t) curFocus = focusEvents[i];
           else break;
@@ -1209,7 +1348,7 @@
           }
         } else {
           I.el.style.opacity = (I.it.kind === 'slot' && !filled ? k * 0.9 : k) * dimFactor;
-          if (isSorting) I.el.style.transform = '';
+          if (isSystemView) I.el.style.transform = '';
         }
         I.el.classList.toggle('slot', I.it.kind === 'slot' && !filled);
         const struck = prog(t, I.strike, 0.35);
@@ -1235,19 +1374,21 @@
         F.el.style.transform = q > 1 && F.fade ? `scale(${lerp(1, 0.7, (q - 1) / 0.6)})` : '';
       });
       arrows.forEach(R => {
-        const o = Math.min(prog(t, R.t, 0.3), 1 - prog(t, R.until, 0.35)), k = prog(t, R.t, 0.5);
-        const ex = lerp(R.x1, R.bx, k), ey = lerp(R.y1, R.by, k);
+        const o = Math.min(prog(t, R.t, 0.25), 1 - prog(t, R.until, 0.35)), k = prog(t, R.t, 0.42);
         R.svg.style.opacity = o;
-        R.shaft.setAttribute('x2', ex.toFixed(1));
-        R.shaft.setAttribute('y2', ey.toFixed(1));
+        R.shaft.style.strokeDashoffset = (R.pathLen - R.shaftMax * k).toFixed(1);
+        const tipDist = Math.max(0.5, R.shaftMax * k);
+        const tip = R.shaft.getPointAtLength(Math.min(R.pathLen, tipDist));
+        const pre = R.shaft.getPointAtLength(Math.max(0, tipDist - 3));
+        const ang = Math.atan2(tip.y - pre.y, tip.x - pre.x) * 180 / Math.PI;
+        R.head.setAttribute('transform', `translate(${tip.x.toFixed(1)},${tip.y.toFixed(1)}) rotate(${ang.toFixed(2)})`);
+        R.head.style.opacity = k > 0.08 ? clamp((k - 0.08) / 0.16) : 0;
         if (R.flow) {
-          R.flow.setAttribute('x2', ex.toFixed(1));
-          R.flow.setAttribute('y2', ey.toFixed(1));
+          R.flow.setAttribute('opacity', (k >= 0.85 ? 0.58 : 0).toFixed(2));
           R.flow.style.strokeDashoffset = (-((t * 48) % 20)).toFixed(2);
         }
-        R.head.style.opacity = prog(t, R.t + 0.35, 0.15);
         if (R.tokens && R.tokens.length) {
-          const active = t >= R.t + 0.35 && t < R.until && o > 0.01;
+          const active = k >= 0.85 && t < R.until && o > 0.01;
           const speed = 0.52;
           R.tokens.forEach(tok => {
             if (!active) {
@@ -1257,9 +1398,9 @@
             }
             const u = (((t - R.t) * speed + tok.offset) % 1 + 1) % 1;
             const e = smooth(u);
-            const tx = lerp(R.x1, R.bx, e), ty = lerp(R.y1, R.by, e);
+            const pt = R.shaft.getPointAtLength(R.shaftMax * e);
             const edgeAlpha = Math.min(clamp(u / 0.12), clamp((1 - u) / 0.12));
-            tok.g.setAttribute('transform', `translate(${tx.toFixed(1)},${ty.toFixed(1)})`);
+            tok.g.setAttribute('transform', `translate(${pt.x.toFixed(1)},${pt.y.toFixed(1)})`);
             tok.g.setAttribute('opacity', (o * edgeAlpha).toFixed(3));
           });
           if (R.portRing) {
@@ -1273,7 +1414,7 @@
             }
           }
         }
-        if (R.label) R.label.style.opacity = Math.min(prog(t, R.t + 0.3, 0.3), 1 - prog(t, R.until, 0.35));
+        if (R.label) R.label.style.opacity = Math.min(prog(t, R.t + 0.2, 0.28), 1 - prog(t, R.until, 0.35));
       });
       marks.forEach(M => {
         M.el.style.opacity = t >= M.t ? 1 : 0;
@@ -1303,7 +1444,7 @@
       if (q.do === 'note') { const r = rows.find(r => r.b.id === q.id); r.note.innerHTML = fmt(q.text); r.note.style.color = TONE[q.tone || 'info']; r.noteAt = q.t; }
     });
     return t => {
-      head.style.opacity = prog(t, s.start + 0.15, 0.5);
+      head.style.opacity = prog(t, s.start, 0.24);
       rows.forEach(r => {
         const k = prog(t, r.at, 0.7);
         r.row.style.opacity = Math.min(1, k * 3) * lerp(1, 0.32, prog(t, r.dim, 0.5));
@@ -1335,8 +1476,8 @@
       }
     }
     return t => {
-      head.style.opacity = prog(t, s.start + 0.15, 0.5);
-      items.forEach(it => { const k = prog(t, it.at, 0.45); it.el.style.opacity = k; it.el.style.transform = `translateX(${lerp(-30, 0, k)}px)`; });
+      head.style.opacity = prog(t, s.start, 0.24);
+      items.forEach(it => { const k = prog(t, it.at, 0.4); it.el.style.opacity = k; it.el.style.transform = `translateX(${lerp(-24, 0, k)}px)`; });
     };
   };
 
@@ -1353,7 +1494,7 @@
     ver.style.color = TONE[s.verdict[1]]; ver.style.borderColor = TONE[s.verdict[1]];
     const vat = cueT(s, q => q.do === 'verdict');
     return t => {
-      claim.style.opacity = prog(t, s.start + 0.15, 0.5);
+      claim.style.opacity = prog(t, s.start, 0.24);
       rows.forEach(r => { const k = prog(t, r.at, 0.45); r.el.style.opacity = k; r.el.style.transform = `translateY(${lerp(18, 0, k)}px)`; });
       const k = prog(t, vat, 0.35);
       ver.style.opacity = k;
@@ -1363,8 +1504,11 @@
 
   MAKERS.stats = (s, root) => {
     const wrap = D('stats', null, root);
-    const cards = s.cards.map((c, i) => ({ el: D('stat', `<div class="v" style="color:${TONE[c.tone || 'good']}">${esc(c.value)}</div><div class="l">${esc(c.label)}</div>`, wrap), at: cueT(s, q => q.do === 'card' && q.i === i) }));
-    return t => cards.forEach(c => { const k = prog(t, c.at, 0.5); c.el.style.opacity = k; c.el.style.transform = `translateY(${lerp(34, 0, k)}px)`; });
+    const cards = s.cards.map((c, i) => {
+      const cue = cueT(s, q => q.do === 'card' && q.i === i);
+      return { el: D('stat', `<div class="v" style="color:${TONE[c.tone || 'good']}">${esc(c.value)}</div><div class="l">${esc(c.label)}</div>`, wrap), at: i === 0 ? Math.min(cue, s.start) : cue, d: i === 0 ? 0.24 : 0.5 };
+    });
+    return t => cards.forEach(c => { const k = prog(t, c.at, c.d); c.el.style.opacity = k; c.el.style.transform = `translateY(${lerp(34, 0, k)}px)`; });
   };
 
   MAKERS.screens = (s, root) => {
@@ -1421,7 +1565,7 @@
     src.innerHTML = 'Source: ' + origins.map(o => '<a href="' + esc(o[1] || '') + '" target="_blank" rel="noopener">' + esc(o[0]) + '</a>').join(' · ');
     return t => {
       figs.forEach(f => { const k = prog(t, f.at, 0.5); f.fig.style.opacity = k; f.fig.style.transform = 'translateY(' + lerp(20, 0, k) + 'px)'; });
-      cap.style.opacity = prog(t, s.start + 0.2, 0.5);
+      cap.style.opacity = prog(t, s.start, 0.24);
       src.style.opacity = prog(t, s.start + 0.4, 0.5);
     };
   };
@@ -1433,11 +1577,12 @@
     const cmd = D('cmd', `<b>Review on GitHub</b> ${esc(s.url)}`, wrap);
     const fine = D('fine', esc(s.fine == null ? '' : s.fine), wrap);
     const at = name => cueT(s, q => q.do === name);
+    const l1At = Math.min(at('l1'), s.start);
     return t => {
-      l1.style.opacity = prog(t, at('l1'), 0.5);
-      l2.style.opacity = prog(t, at('l2'), 0.5);
-      cmd.style.opacity = prog(t, at('cmd'), 0.5);
-      fine.style.opacity = prog(t, at('cmd') + 0.5, 0.5);
+      l1.style.opacity = prog(t, l1At, 0.26);
+      l2.style.opacity = prog(t, at('l2'), 0.45);
+      cmd.style.opacity = prog(t, at('cmd'), 0.45);
+      fine.style.opacity = prog(t, at('cmd') + 0.4, 0.45);
     };
   };
 
@@ -1596,7 +1741,7 @@
     D('eheader', B.header, root);
     const cap = D('ecap', null, root), foot = D('efoot', null, root), bar = D('ebar', null, root);
     if (sceneIndex == null) window.lint = [];
-    const system = isSorting && !B.scenes.some(s => s.type === 'diff');
+    const system = isSystemView && !B.scenes.some(s => s.type === 'diff');
     const authored = s => !window.XPLICO && s.type === 'groups' && s.diagram;
     const shortLabels = system && B.scenes.some(s => authored(s) || shortScene(s));
     const scenes = B.scenes
@@ -1609,7 +1754,7 @@
         }
         const compact = system && (authored(s) || shortScene(s));
         const maker = compact ? (authored(s) ? diagram : operations) : MAKERS[s.type];
-        return {s, root:r, compact, update:maker(s,r), after:idx ? B.scenes[idx-1].end : -Infinity};
+        return {s, root:r, compact, isLast: idx === B.scenes.length - 1, update:maker(s,r), after:idx ? B.scenes[idx-1].end : -Infinity};
       });
     const sentences = scenes.flatMap(sc => (sc.s.nocap ? [] : sc.s.sentences));
     let lastCap, lastFoot;
@@ -1622,8 +1767,9 @@
         // and leaves at its own end, so the next scene's cards never land on the current
         // scene. render also refuses a board whose windows overlap.
         const from = Math.max(sc.s.start, sc.after);
-        const inside = t >= from && t < sc.s.end;
-        const o = inside ? Math.min(prog(t, from, 0.45), 1 - prog(t, ...sc.s.fade)) : 0;
+        const inside = t >= from && (sc.isLast ? t <= sc.s.end + 0.05 : t < sc.s.end);
+        const fadeOut = sc.isLast ? 1 : (1 - prog(t, ...sc.s.fade));
+        const o = inside ? Math.min(prog(t, from, 0.22), fadeOut) : 0;
         sc.root.style.opacity = o;
         sc.root.style.visibility = o > 0.001 ? 'visible' : 'hidden';
         if (o > 0.001) sc.update(t);

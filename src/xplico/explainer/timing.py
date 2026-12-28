@@ -18,7 +18,7 @@ from xplico.explainer.voice import Backend, audible, estimate_seconds, pauses
 
 LEAD, GAP, TAIL = 0.45, 0.3, 0.9
 ROW_LEAD, ROW_STAGGER, ROW_ENTER = 0.25, 0.035, 0.4
-REPLACE_DELAY, ROW_REVEAL, SCENE_FADE, STILL_MARGIN = 0.55, 0.45, 0.35, 0.5
+REPLACE_DELAY, ROW_REVEAL, SCENE_FADE, STILL_MARGIN = 0.55, 0.45, 0.22, 0.5
 OUTRO_REVEAL = 0.5
 
 

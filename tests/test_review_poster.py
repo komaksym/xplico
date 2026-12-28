@@ -1,14 +1,15 @@
-"""Editorial review poster: PR data, scene pairing, and offline OCR gate."""
+"""Isometric review poster: slab planning, minimal brief, DOM contract, and OCR gate."""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from xplico.explainer.review import review
 from xplico.presentation import review_graphic
-from xplico.presentation.infographic import gate
+from xplico.presentation.infographic import InfographicBrief, gate
 
 
 def _file(
@@ -192,151 +193,84 @@ def _flask_inputs() -> tuple[dict[str, Any], dict[str, Any]]:
     return m, board
 
 
-def test_uv_question_pairs_with_its_own_scene_source_and_cited_questions_come_first() -> None:
+def _chain_board(titles: list[str]) -> tuple[dict[str, Any], dict[str, Any]]:
+    files = [_file("src/core.py", "code", 4, 1, 10)]
+    m = _map(files)
+    m["title"] = "Change layers flow"
+    scene = _groups(
+        [(title, f"Detail for {title}") for title in titles],
+        [(titles[index], titles[index + 1]) for index in range(len(titles) - 1)],
+    )
+    board = {"scenes": [scene]}
+    return m, board
+
+
+def _layers(count: int) -> list[str]:
+    titles = [
+        "Entry Parser",
+        "Route Branches",
+        "Compute Kernel",
+        "Guard Policy",
+        "Storage Cache",
+        "Test Verification",
+        "Docs Summary",
+        "Metric Board",
+    ]
+    return titles[:count]
+
+
+def _word_count(info: InfographicBrief) -> int:
+    return sum(len(line.text.split()) for line in info.lines)
+
+
+def test_uv_brief_is_minimal_isometric_and_omits_prose_evidence() -> None:
     m, board = _uv_inputs()
     info = review_graphic.brief(m, board, review(board, m))
-    panels = [line.text for line in info.lines if line.role == "panel"]
-    rows = [line.text for line in info.lines if line.role == "row"]
-    assert panels == [
-        "Do workers link fresh subdirectories in parallel?",
-        "Does uv-install-wheel opt into parallel traversal?",
-        "When does Rayon link subtrees in parallel?",
-    ]
-    assert rows == ["link.rs:212", "linker.rs:291", "lib.rs:58"]
+    roles = [line.role for line in info.lines]
+    assert roles == ["headline", "node", "node", "node"]
+    assert 2 <= len(info.lines) - 1 <= 6
+    assert 2 <= len(info.title.split()) <= 5
+    assert _word_count(info) <= 36
+    for line in info.lines:
+        assert 2 <= len(line.text.split()) <= 5, line.text
     text = "\n".join(line.text for line in info.lines)
-    assert "Inspect dependency lockfile" not in text
+    assert "link.rs" not in text and "link.rs:212" not in text
     assert "Cargo.lock" not in text
-
-
-def test_flask_list_question_pairs_with_its_first_cited_test_and_cited_workflow_is_not_uncited() -> (
-    None
-):
-    m, board = _flask_inputs()
-    info = review_graphic.brief(m, board, review(board, m))
-    panels = [line.text for line in info.lines if line.role == "panel"]
-    rows = [line.text for line in info.lines if line.role == "row"]
-    assert panels == [
-        "Does Flask still support Python 3.10?",
-        "Do tests now expect ExceptionGroup and UTC directly?",
+    assert "Inspect dependency lockfile" not in text
+    assert "Parallel flag sets link_dir" not in text
+    assert "changed files" not in text and "lines added" not in text
+    slabs = review_graphic.plan_slabs(m, board)
+    assert [slab.label for slab in slabs] == ["Wheel Install", "Split Subtrees", "Rayon Workers"]
+    assert [(r.source, r.target) for r in info.relations] == [
+        ("Wheel Install", "Split Subtrees"),
+        ("Split Subtrees", "Rayon Workers"),
     ]
-    assert rows == ["pyproject.toml:22", "test_appctx.py:247"]
-    assert "Inspect CI workflow" not in panels
-    assert "tests.yaml" not in rows
+    for slab in slabs:
+        assert slab.tone in {"mint", "lavender", "sky", "rose", "amber"}
+        assert slab.icon_role in review_graphic.ICON_ROLES
 
 
-def test_duplicate_basenames_keep_their_parent_path_in_review_evidence() -> None:
-    files = [
-        _file("crates/alpha/Cargo.toml", "config", 1, 0, 24),
-        _file("crates/beta/Cargo.toml", "config", 1, 0, 24),
-    ]
-    m = _map(files)
-    board = {
-        "scenes": [
-            {
-                "type": "list",
-                "review_question": "Does beta enable the parallel feature?",
-                "items": [
-                    {"text": "features", "cite": "crates/beta/Cargo.toml:24"},
-                    {"text": "other", "cite": "crates/alpha/Cargo.toml:24"},
-                ],
-            },
-            {"type": "outro", "l1": "Both manifests change."},
-        ]
-    }
-    info = review_graphic.brief(m, board, review(board, m))
-    rows = [line.text for line in info.lines if line.role == "row"]
-    assert rows == ["beta/Cargo.toml:24"]
-
-
-def test_fallback_stats_count_blank_added_and_removed_lines() -> None:
-    file, brief = _file("src/a.py", "code", 2, 2, 10)
-    file.pop("added")
-    file.pop("removed")
-    file["hunks"][0]["lines"] = [
-        {"op": "+", "old": None, "new": 1, "text": "line 1"},
-        {"op": "+", "old": None, "new": 2, "text": ""},
-        {"op": "-", "old": 1, "new": None, "text": "old"},
-        {"op": "-", "old": 2, "new": None, "text": "  "},
-    ]
-    m = _map([(file, brief)])
-    board = {"scenes": [{"type": "outro", "l1": "A blank line still counts."}]}
-    info = review_graphic.brief(m, board, review(board, m))
-    subtitle = [line.text for line in info.lines if line.role == "subtitle"]
-    assert subtitle == ["1 changed file · 2 lines added · 2 lines removed"]
-
-
-def test_poster_draws_pr_stats_ratio_structure_and_coverage_bar() -> None:
-    files = [
-        _file("src/a.py", "code", 5, 2, 10),
-        _file("tests/test_a.py", "test", 2, 3, 4),
-    ]
-    m = _map(files)
-    scene = _groups(
-        [("Input", "One value"), ("Output", "Two values")],
-        [("Input", "Output")],
-    )
-    scene["review_question"] = "Does a change the widget?"
-    scene["cite"] = [{"line": "src/a.py:10", "match": "widget"}]
-    board = {
-        "scenes": [
-            scene,
-            {"type": "outro", "l1": "A changes to a widget."},
-        ]
-    }
-    info = review_graphic.brief(m, board, review(board, m))
-    subtitle = [line.text for line in info.lines if line.role == "subtitle"]
-    assert subtitle == ["2 changed files · 7 lines added · 5 lines removed"]
-    html = review_graphic.render_html(info)
-    plain = re.sub(r"<[^>]*>", "", html)
-    assert 'class="stats"' in html
-    assert "2 changed files" in plain and "7 lines added" in plain and "5 lines removed" in plain
-    assert 'class="ratio"' in html
-    assert 'style="width:58.3%"' in html and 'style="width:41.7%"' in html
-    assert 'class="stack n2"' in html
-    assert html.count('<article class="layer ') == 2
-    assert 'class="connector arrow"' in html
-    assert 'class="review"' in html
-    assert html.count('class="evidence"') == 1
-    assert "<b>Does a change the widget?</b>" in html
-    assert "<code>a.py:10</code>" in html
-    assert 'class="coverage-bar"' in html
-    assert 'style="width:50.0%"' in html
-    assert '<span class="num">1</span>' in html
-    assert '<span class="num">2</span>' in html
-
-
-def test_flask_poster_renders_before_after_comparison_and_passes_ocr(tmp_path: Path) -> None:
+def test_flask_comparison_renders_two_isometric_groups_and_passes_ocr(tmp_path: Path) -> None:
     m, board = _flask_inputs()
     info = review_graphic.brief(m, board, review(board, m))
     assert info.layout == "binary-comparison"
-    legends = [line.text for line in info.lines if line.role == "legend"]
-    assert legends == ["Before and after"]
+    assert [line.role for line in info.lines] == ["headline", "node", "node", "node"]
+    assert _word_count(info) <= 36
+    slabs = review_graphic.plan_slabs(m, board)
+    assert [slab.label for slab in slabs] == ["Python 3.10", "Python 3.11", "Simplified Code"]
+    assert [slab.tone for slab in slabs] == ["rose", "mint", "amber"]
     assert [(r.source, r.target) for r in info.relations] == [("Python 3.10", "Python 3.11")]
-    panels = [line.text for line in info.lines if line.role == "panel"]
-    assert panels == [
-        "Does Flask still support Python 3.10?",
-        "Do tests now expect ExceptionGroup and UTC directly?",
-    ]
-    rows = [line.text for line in info.lines if line.role == "row"]
-    assert rows == ["pyproject.toml:22", "test_appctx.py:247"]
-    text = "\n".join(line.text for line in info.lines)
-    assert "Inspect dependency lockfile" not in text
-    assert "uv.lock" not in text
     html = review_graphic.render_html(info)
-    assert 'class="structure compare"' in html
-    assert 'class="compare-pair"' in html
-    assert 'class="compare-mark arrow"' in html
-    assert html.count('compare-card"') == 2
-    assert html.count('compare-strip"') == 1
-    assert 'class="connector arrow"' not in html
-    assert "One path through the change" not in html
+    assert "data-graphic" in html
+    assert html.count("data-slab ") == 3
+    assert html.count("data-callout") == 3
+    assert "compare-card" not in html and "compare-strip" not in html
+    assert "<code>" not in html
     png = tmp_path / "flask-poster.png"
     review_graphic.draw(info, png)
     assert png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
     decision = gate(png, info)
     assert decision.verdict == "pass", (decision.missing, decision.invented)
-    assert not decision.missing
-    assert not decision.invented
     relations = decision.detail.get("relations") or []
     assert [(relation["from"], relation["to"]) for relation in relations] == [
         ("Python 3.10", "Python 3.11")
@@ -344,56 +278,408 @@ def test_flask_poster_renders_before_after_comparison_and_passes_ocr(tmp_path: P
     assert all(relation["drawn"] for relation in relations), relations
 
 
-def test_poster_omits_uncited_risk_filler_and_renders_only_grounded_questions() -> None:
+def test_plan_slabs_splits_parallel_branch_components_and_passes_ocr(tmp_path: Path) -> None:
+    m, board = _chain_board(["Entry Parser", "Async Wrapper", "Sync Wrapper", "Regression Test"])
+    scene = board["scenes"][0]
+    ids = {group["title"]: group["id"] for group in scene["groups"]}
+    scene["cues"] = [
+        {"do": "arrow", "from": ids["Entry Parser"], "to": ids["Async Wrapper"]},
+        {"do": "arrow", "from": ids["Entry Parser"], "to": ids["Sync Wrapper"]},
+        {"do": "arrow", "from": ids["Async Wrapper"], "to": ids["Regression Test"]},
+    ]
+    slabs = review_graphic.plan_slabs(m, board)
+    assert len(slabs) == 3
+    split = next(slab for slab in slabs if slab.children)
+    assert split.children == ("Async Wrapper", "Sync Wrapper")
+    assert 2 <= len(split.label.split()) <= 5
+    assert "Async" in split.label and "Sync" in split.label
+    info = review_graphic.brief(m, board, review(board, m))
+    html = review_graphic.render_html(info)
+    assert html.count(" data-split>") == 1
+    assert html.count("data-split-child") == 2
+    assert "data-split" in html and "Async Wrapper" in html and "Sync Wrapper" in html
+    png = tmp_path / "split-poster.png"
+    review_graphic.draw(info, png)
+    decision = gate(png, info)
+    assert decision.verdict == "pass", (decision.missing, decision.invented)
+    assert all(relation["drawn"] for relation in decision.detail.get("relations", []))
+
+
+@pytest.mark.parametrize("count", [2, 4, 6])
+def test_layer_counts_render_isometric_stack_and_pass_ocr(count: int, tmp_path: Path) -> None:
+    m, board = _chain_board(_layers(count))
+    info = review_graphic.brief(m, board, review(board, m))
+    slabs = review_graphic.plan_slabs(m, board)
+    assert len(slabs) == count
+    assert [line.role for line in info.lines] == ["headline"] + ["node"] * count
+    assert len({line.text for line in info.lines if line.role == "node"}) == count
+    assert _word_count(info) <= 36
+    assert 2 <= len(info.title.split()) <= 5
+    html = review_graphic.render_html(info)
+    assert html.count("data-slab ") == count
+    assert html.count("data-icon ") == count
+    assert html.count("data-callout") == count
+    assert html.count("data-leader=") == count
+    png = tmp_path / f"layers-{count}.png"
+    review_graphic.draw(info, png)
+    decision = gate(png, info)
+    assert decision.verdict == "pass", (decision.missing, decision.invented)
+    assert all(relation["drawn"] for relation in decision.detail.get("relations", []))
+
+
+def test_eight_layers_merge_adjacent_bands_into_six() -> None:
+    m, board = _chain_board(_layers(8))
+    slabs = review_graphic.plan_slabs(m, board)
+    assert len(slabs) == 6
+    assert len({slab.id for slab in slabs}) == 6
+    assert all(2 <= len(slab.label.split()) <= 5 for slab in slabs)
+    info = review_graphic.brief(m, board, review(board, m))
+    assert len(info.lines) == 7
+    assert _word_count(info) <= 36
+    html = review_graphic.render_html(info)
+    assert html.count("data-slab ") == 6
+
+
+def test_small_pr_fallback_derives_two_to_four_slabs_from_roles_and_symbols(
+    tmp_path: Path,
+) -> None:
     files = [
-        _file("src/a.py", "code", 2, 0, 10),
-        _file("uv.lock", "opaque", 10, 0, sensitive="dependency lockfile"),
-        _file("infra/main.tf", "config", 1, 0, sensitive="Docker or infrastructure"),
+        _file("src/cart.py", "code", 8, 2, 40),
+        _file("tests/test_cart.py", "test", 4, 0, 12),
+        _file("docs/cart.md", "docs", 2, 0, 5),
+        _file("pyproject.toml", "config", 1, 1, 7),
+        _file("uv.lock", "opaque", 9, 9, 1),
     ]
     m = _map(files)
+    m["title"] = "Resolve cart totals"
+    m["symbols"] = [
+        {
+            "id": "cart::resolve_total",
+            "path": "src/cart.py",
+            "qualname": "resolve_total",
+            "status": "added",
+            "kind": "function",
+            "span": [1, 4],
+            "base_span": None,
+            "added": 4,
+            "removed": 0,
+            "hunks": [],
+            "call_sites": [],
+        }
+    ]
     board = {
         "scenes": [
             {
                 "type": "groups",
-                "review_question": "Does a change a?",
-                "cite": [{"line": "src/a.py:10", "match": "line 10"}],
-                "groups": [{"id": "left", "title": "Input", "sub": "One", "items": []}],
-            },
-            {
-                "type": "list",
-                "heading": "Checks",
-                "items": [{"text": "x", "cite": "src/a.py:10"}],
-            },
-        ]
-    }
-    info = review_graphic.brief(m, board, review(board, m))
-    panels = [line.text for line in info.lines if line.role == "panel"]
-    rows = [line.text for line in info.lines if line.role == "row"]
-    assert panels == ["Does a change a?"]
-    assert rows == ["a.py:10"]
-    text = "\n".join(line.text for line in info.lines)
-    assert "Inspect dependency lockfile" not in text
-    assert "Inspect Docker or infrastructure" not in text
-    assert "uv.lock" not in text and "main.tf" not in text
-    assert "Does the change match the stated behavior?" not in text
-
-
-def test_cited_scene_without_question_renders_no_generic_prompt() -> None:
-    m = _map([_file("src/a.py", "code", 1, 0, 10)])
-    board = {
-        "scenes": [
-            {
-                "type": "groups",
-                "cite": [{"line": "src/a.py:10", "match": "line 10"}],
-                "groups": [{"id": "g", "title": "Input", "sub": "One", "items": []}],
+                "groups": [
+                    {"id": "only", "title": "src/cart.py:40", "sub": "one group only", "items": []}
+                ],
+                "cues": [],
             }
         ]
     }
+    slabs = review_graphic.plan_slabs(m, board)
+    assert 2 <= len(slabs) <= 4
+    assert all(2 <= len(slab.label.split()) <= 5 for slab in slabs)
+    for slab in slabs:
+        assert ":" not in slab.label and ".py" not in slab.label
+        assert "+" not in slab.label and "changed files" not in slab.label
+        assert slab.icon_role in review_graphic.ICON_ROLES
     info = review_graphic.brief(m, board, review(board, m))
-    panels = [line.text for line in info.lines if line.role == "panel"]
-    rows = [line.text for line in info.lines if line.role == "row"]
-    text = "\n".join(line.text for line in info.lines)
-    assert panels == [] and rows == []
-    assert "No changed source lines cited" in text
-    assert "Does the change match the stated behavior?" not in text
-    assert "Inspect " not in text
+    assert [line.role for line in info.lines] == ["headline"] + ["node"] * len(slabs)
+    assert _word_count(info) <= 36
+    png = tmp_path / "fallback-poster.png"
+    review_graphic.draw(info, png)
+    decision = gate(png, info)
+    assert decision.verdict == "pass", (decision.missing, decision.invented)
+
+
+def test_label_cleaning_strips_paths_extensions_stats_and_prose() -> None:
+    m = _map([_file("src/a.py", "code", 4, 2, 10)])
+    m["title"] = "src/a.py:12 +4 -2 Update the parser!"
+    scene = {
+        "type": "groups",
+        "groups": [
+            {
+                "id": "g1",
+                "title": "src/foo/bar.py:42 +12 -3 Parse request flow.",
+                "sub": "noise",
+                "items": [],
+            },
+            {
+                "id": "g2",
+                "title": "Adds retry loop for failed jobs",
+                "sub": "prose sentence cleanup",
+                "items": [],
+            },
+            {"id": "g3", "title": "Widget", "sub": "single word", "items": []},
+        ],
+        "cues": [
+            {"do": "arrow", "from": "g1", "to": "g2"},
+            {"do": "arrow", "from": "g2", "to": "g3"},
+        ],
+    }
+    board = {"scenes": [scene]}
+    slabs = review_graphic.plan_slabs(m, board)
+    assert len(slabs) == 3
+    labels = [slab.label for slab in slabs]
+    assert all(2 <= len(label.split()) <= 5 for label in labels), labels
+    joined = " ".join(labels)
+    for banned in (".py", "bar", "42", "+12", "-3", ":"):
+        assert banned not in joined, joined
+    assert "Retry Loop for Failed Jobs" in labels
+    assert "Widget Layer" in labels
+    info = review_graphic.brief(m, board, review(board, m))
+    assert "src" not in info.title and "py" not in info.title.lower()
+
+
+def test_review_question_validation_remains_intact_without_render_cards() -> None:
+    source: dict[str, Any] = {
+        "title": "Retry jobs",
+        "files": [
+            {
+                "path": "queue.py",
+                "kind": "code",
+                "hunks": [{"lines": [{"op": "+", "new": 11, "text": "retry()"}]}],
+            },
+            {
+                "path": "test_queue.py",
+                "kind": "test",
+                "hunks": [{"lines": [{"op": "+", "new": 7, "text": "assert retry()"}]}],
+            },
+        ],
+    }
+    scene: dict[str, Any] = {
+        "type": "groups",
+        "groups": [
+            {"id": "q", "title": "Queue", "sub": "Retries", "items": []},
+            {"id": "w", "title": "Worker", "sub": "Runs", "items": []},
+        ],
+        "cues": [{"do": "arrow", "from": "q", "to": "w"}],
+        "cite": [
+            {"line": "queue.py:11", "match": "retry"},
+            {"line": "test_queue.py:7", "match": "retry"},
+        ],
+    }
+    board = {"scenes": [scene]}
+    stops = review(board, source)
+    for invalid in (None, "Verify queue.py", "Verify queue.py?", "retry?"):
+        scene["review_question"] = invalid
+        with pytest.raises(ValueError, match="review_question"):
+            review_graphic.brief(source, board, stops)
+    scene["review_question"] = "Do failed jobs retry?"
+    info = review_graphic.brief(source, board, stops)
+    assert [line.role for line in info.lines] == ["headline", "node", "node"]
+    assert [line.text for line in info.lines] == ["Retry Jobs", "Queue Layer", "Worker Layer"]
+    assert "queue.py" not in "\n".join(line.text for line in info.lines)
+
+
+def test_render_html_contains_bespoke_icons_palette_and_dot_grid() -> None:
+    m, board = _chain_board(
+        [
+            "Parse Request",
+            "Route Branches",
+            "Guard Policy",
+            "Storage Cache",
+            "Regression Test",
+            "Docs Guide",
+        ]
+    )
+    info = review_graphic.brief(m, board, review(board, m))
+    html = review_graphic.render_html(info)
+    assert '<pattern id="dot-grid-pattern" width="24" height="24"' in html
+    assert 'r="1.3"' in html and "#E3E8EE" in html
+    assert "#FFFFFF" in html and "#0A2540" in html
+    assert "left:72px; top:64px" in html
+    assert "font:700 48px/1.10 var(--sans)" in html
+    assert "max-width:540px" in html
+    assert "text-wrap:balance" in html
+    assert '<feGaussianBlur stdDeviation="16"/>' in html
+    assert 'opacity="0.13"' in html
+    callout_sides = [chunk.split('"', 1)[0] for chunk in html.split('class="callout ')[1:]]
+    assert callout_sides == ["right", "left", "right", "left", "right", "left"]
+    assert "Q " in html and "data-anchor=" in html and 'r="5.5"' in html
+    assert 'stroke-dasharray="6 6"' in html
+    assert 'marker-end="url(#flow-arrow)"' not in html
+    assert html.count("data-icon ") == 6
+    for role in ("parser", "router", "guard", "storage", "test", "docs"):
+        assert f'data-icon-role="{role}"' in html
+        assert 'stroke="#' in html
+    assert "<text" not in html
+    assert set(review_graphic._ICONS) == set(review_graphic.ICON_ROLES)
+    for inner in review_graphic._ICONS.values():
+        assert "<text" not in inner
+        assert inner.count("<path") + inner.count("<circle") + inner.count("<rect") >= 2
+    assert 'stroke-dasharray="7 7"' in html
+    assert 'stroke="#CBD5E1"' in html
+    for legacy in (
+        'class="stats"',
+        'class="ratio"',
+        'class="review"',
+        'class="evidence"',
+        'class="chip"',
+        "<footer",
+        "coverage-bar",
+        "Where to review",
+        "changed files",
+        "queue.py:",
+    ):
+        assert legacy not in html, legacy
+    assert "http://" not in html.split("</style>", 1)[0]
+    assert "https://" not in html.split("</style>", 1)[0]
+
+
+def test_multi_scene_synthesis_skips_problem_scene_and_splits_distinct_backends() -> None:
+    m = _map([_file("src/engine.py", "code", 10, 2, 12)])
+    m["title"] = "[Model] Add Qwen4 MoE"
+    board = {
+        "scenes": [
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "p0", "tone": "blue", "title": "Base shipping", "sub": "input"},
+                    {"id": "p1", "tone": "bad", "title": "Old total path", "sub": "bug"},
+                    {"id": "p2", "tone": "bad", "title": "Wrong result", "sub": "bug"},
+                ],
+                "cues": [{"do": "arrow", "from": "p0", "to": "p1"}],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "a0", "tone": "change", "title": "Parse request", "sub": "tokens"},
+                    {"id": "a1", "tone": "change", "title": "Render prompt", "sub": "render"},
+                    {"id": "a2", "tone": "change", "title": "Mirror in Rust", "sub": "mirror"},
+                ],
+                "cues": [{"do": "arrow", "from": "a0", "to": "a1"}],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "b0", "tone": "change", "title": "MoE shared path", "sub": "moe"},
+                    {"id": "b1", "tone": "change", "title": "HyperConnection", "sub": "combine"},
+                    {"id": "b2", "tone": "change", "title": "Draft shapes", "sub": "buffers"},
+                ],
+                "cues": [{"do": "arrow", "from": "b0", "to": "b1"}],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "c0", "tone": "change", "title": "Block selection", "sub": "index"},
+                    {"id": "c1", "tone": "change", "title": "NVFP4 PrimTS", "sub": "qat"},
+                    {"id": "c2", "tone": "change", "title": "HiSparse path", "sub": "sparse"},
+                ],
+                "cues": [
+                    {"do": "arrow", "from": "c0", "to": "c1"},
+                    {"do": "arrow", "from": "c1", "to": "c2", "label": "distinct backends"},
+                ],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "d0", "tone": "part", "title": "AMD QSA", "sub": "prefill"},
+                    {"id": "d1", "tone": "change", "title": "GDN decode", "sub": "kernel"},
+                    {"id": "d2", "tone": "part", "title": "Mamba plumbing", "sub": "state"},
+                ],
+                "cues": [{"do": "arrow", "from": "d0", "to": "d1"}],
+            },
+        ]
+    }
+    slabs = review_graphic.plan_slabs(m, board)
+    assert len(slabs) == 4
+    labels = [slab.label for slab in slabs]
+    assert "Old Total Path" not in labels and "Wrong Result" not in labels
+    assert "NVFP4 and HiSparse Paths" in labels
+    split = next(slab for slab in slabs if slab.children)
+    assert split.children == ("NVFP4 PrimTS", "HiSparse Path")
+    assert split.icon_role == "compute"
+    assert len({slab.tone for slab in slabs}) == 4
+
+
+def test_headline_prefers_cleaner_board_title_and_avoids_guard_shield_misuse() -> None:
+    m = _map([_file("admin.py", "code", 4, 0, 10)])
+    m["title"] = (
+        "Fixed #20151 -- Made ModelAdmin.get_deleted_objects() "
+        "check delete permissions of unregistered models."
+    )
+    board = {
+        "title": "Check delete permissions for unregistered admin models",
+        "scenes": [
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "g0", "title": "Decorator check", "sub": "inspects view", "items": []},
+                    {"id": "g1", "title": "Wrong result", "sub": "missing tax", "items": []},
+                    {"id": "g2", "title": "Permission gate", "sub": "auth denied", "items": []},
+                    {"id": "g3", "title": "Regression test", "sub": "asserts result", "items": []},
+                ],
+                "cues": [
+                    {"do": "arrow", "from": "g0", "to": "g1"},
+                    {"do": "arrow", "from": "g1", "to": "g2"},
+                    {"do": "arrow", "from": "g2", "to": "g3"},
+                ],
+            }
+        ],
+    }
+    info = review_graphic.brief(m, board, review(board, m))
+    assert info.title == "Check Delete Permissions"
+    roles = {
+        slab.label: slab.icon_role for slab in info.graphic if isinstance(slab, review_graphic.Slab)
+    }
+    assert roles["Decorator Check"] != "guard"
+    assert roles["Wrong Result"] != "guard"
+    assert roles["Permission Gate"] == "guard"
+    assert roles["Regression Test"] == "test"
+
+    async_m = _map([_file("tx.py", "code", 4, 0, 10)])
+    async_m["title"] = "Fixed #37382 -- Made @non_atomic_requests recognize async views."
+    assert review_graphic._headline(async_m, {}) == "Non-Atomic Requests Recognize Async Views"
+    ro_m = _map([_file("db.py", "code", 4, 0, 10)])
+    ro_m["title"] = "Support read-only replicas"
+    assert review_graphic._headline(ro_m, {}) == "Support Read-Only Replicas"
+
+
+def test_domain_specific_icons_replace_compute_chip_for_non_hardware_layers() -> None:
+    assert review_graphic._icon_role_for("Base Shipping", "Full pre-discount price") == "storage"
+    assert review_graphic._icon_role_for("Taxed Total Saved", "Added to order total") == "ledger"
+    assert review_graphic._icon_role_for("Plugin Total Fixed", "Taxed lines + shipping") == "plugin"
+    assert review_graphic._icon_role_for("Checkout Test Totals", "Net/gross voucher test") == "test"
+    assert review_graphic._icon_role_for("Parse Request", "Qwen4 protocol rules") == "parser"
+    assert review_graphic._icon_role_for("MoE Shared Path", "Shared expert on one GPU") == "router"
+    assert review_graphic._icon_role_for("NVFP4 and HiSparse Paths") == "compute"
+    assert review_graphic._icon_role_for("GDN Decode", "PDL, prefetch, and split-V") == "compute"
+    assert review_graphic._icon_role_for("Async and Sync Wrappers") == "wrapper"
+    assert review_graphic._icon_role_for("Async Wrapper", "Awaits async view") == "wrapper"
+    assert review_graphic._icon_role_for("Sync Wrapper", "Keeps sync path") == "wrapper"
+    assert review_graphic._icon_role_for("Decorator Check", "Inspects each view") == "parser"
+
+    m, board = _chain_board(
+        [
+            "Base Shipping",
+            "Taxed Total Saved",
+            "Plugin Total Fixed",
+            "Checkout Test Totals",
+        ]
+    )
+    info = review_graphic.brief(m, board, review(board, m))
+    html = review_graphic.render_html(info)
+    assert 'data-icon-role="ledger"' in html
+    assert 'data-icon-role="plugin"' in html
+    assert 'data-icon-role="compute"' not in html
+
+    wrap_m, wrap_board = _chain_board(
+        ["Decorator Check", "Async Wrapper", "Sync Wrapper", "Regression Test"]
+    )
+    wrap_scene = wrap_board["scenes"][0]
+    wrap_ids = {group["title"]: group["id"] for group in wrap_scene["groups"]}
+    wrap_scene["cues"] = [
+        {"do": "arrow", "from": wrap_ids["Decorator Check"], "to": wrap_ids["Async Wrapper"]},
+        {"do": "arrow", "from": wrap_ids["Decorator Check"], "to": wrap_ids["Sync Wrapper"]},
+        {"do": "arrow", "from": wrap_ids["Async Wrapper"], "to": wrap_ids["Regression Test"]},
+    ]
+    wrap_info = review_graphic.brief(wrap_m, wrap_board, review(wrap_board, wrap_m))
+    wrap_html = review_graphic.render_html(wrap_info)
+    assert 'data-icon-role="wrapper"' in wrap_html
+    assert 'data-icon-role="compute"' not in wrap_html
+    # Async child draws curved bezier arcs and hollow coroutine ring; sync draws stepped boxes.
+    assert " C " in wrap_html and 'fill-rule="evenodd"' in wrap_html
+    assert "<circle " in wrap_html

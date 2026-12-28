@@ -48,7 +48,7 @@ def generate(out: Path) -> dict[str, Path]:
         raise ValueError(problems)
     pages = {}
     brief = review_graphic.brief(source, board, review_board(board, source))
-    assert brief.title == "Each row now shows its date added."
+    assert brief.title == "Show Date Added"
     graphic = out / "date-added.png"
     review_graphic.draw(brief, graphic)
     for look in LOOKS:

@@ -656,6 +656,13 @@ def test_large_text_files_with_small_diffs_preserve_hunks_priorities_highlight_a
     assert f"tests/test_cli.py#L{added_test_line['new']}" in page
 
     info = review_graphic.brief(m, board, stops)
+    assert info.mode == "review"
+    assert all(line.role in ("headline", "node") for line in info.lines)
+    assert 2 <= len(info.lines) - 1 <= 6
     graphic_text = "\n".join(line.text for line in info.lines)
-    assert f"cli.py:{added_line['new']}" in graphic_text
+    assert "cli.py:" not in graphic_text
     assert "No changed source lines cited" not in graphic_text
+    assert "changed files" not in graphic_text
+    assert any(
+        "Resolve" in line.text or "Cli" in line.text or "Test" in line.text for line in info.lines
+    )

@@ -242,6 +242,16 @@ def verify_provenance(
                 f"run.json check_passed must be true (got {raw_check!r}); "
                 "re-render with `xplico explain`"
             )
+        if strict and run.get("silent_waived") is True:
+            failures.append("strict mode rejects silent_waived=true; re-render with --voice kokoro")
+        raw_warnings = run.get("layout_warnings")
+        if raw_warnings is not None and not isinstance(raw_warnings, list):
+            failures.append("run.json layout_warnings must be a list")
+            raw_warnings = []
+        for warning in raw_warnings or []:
+            text = str(warning)
+            if "leaves the frame" in text or "overlaps code" in text:
+                failures.append(f"layout warning in run.json: {text}")
 
         verdict = _infographic_verdict(run)
         if verdict is not None and verdict != "pass":
@@ -292,6 +302,12 @@ def verify_provenance(
                     verify_media(video, out_dir / "narration.wav", float(board.get("duration", 0)))
                 except (TypeError, ValueError) as error:
                     failures.append(str(error))
+            if strict:
+                from xplico.explainer.video_guard import check_video
+
+                guard = check_video(video, allow_silent=False)
+                for msg in guard.failures:
+                    failures.append(f"video_guard: {msg}")
         if duration is None:
             failures.append(
                 "video duration unknown: ffprobe could not probe video.mp4. "

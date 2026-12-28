@@ -24,12 +24,13 @@ from xplico.explainer.review import review
 from xplico.explainer.themes import DEFAULT_LOOK
 from xplico.explainer.timing import estimate as estimate_seconds
 from xplico.explainer.timing import predict as predict_seconds
+from xplico.explainer.video_guard import VideoGuardReport
 from xplico.explainer.voice import Backend
 from xplico.explainer.voice import select as select_voice
 from xplico.gitutil import GitError, list_paths, read_blob
 from xplico.identity import sha256_hex, to_jsonable
 from xplico.model import PrRef
-from xplico.presentation import infographic, review_graphic
+from xplico.presentation import infographic, poster_guard, review_graphic
 from xplico.presentation.comment import render_comment as render_pr_comment
 from xplico.snapshot import Acquisition, build_snapshot
 from xplico.source import PullRequestSource
@@ -304,6 +305,7 @@ def run_explain(
     infographics: Sequence[Path] = (),
     look_name: str = DEFAULT_LOOK,
     local_infographic: bool = False,
+    allow_silent_preview: bool = False,
 ) -> ExplainResult:
     used, live_dict, change_map, repo = load_map_dict(source, ref, clock, policy, map_path)
     map_source = "stored" if map_path is not None else "live"
@@ -330,6 +332,7 @@ def run_explain(
             [],
         )
         check_detail: dict[str, object] = {"passed": False, "board": None}
+        video_report: VideoGuardReport | None = None
         board: dict[str, Any] | None = None
         if board_path is not None:
             board = json.loads(board_path.read_text())
@@ -382,21 +385,31 @@ def run_explain(
                 if evidence is not None and map_path is not None
                 else None,
                 look_name=look_name,
+                allow_silent=allow_silent_preview and not backend.has_audio,
             )
             board_out = out_dir / "board.json"
             (work / "board.json").write_text(json.dumps(board, indent=2, sort_keys=True))
             duration, warnings = rendered.duration, rendered.layout_warnings
+            video_report = rendered.video_guard
             video = out_dir / "video.mp4"
             predicted = predict_seconds(board, backend)
         info_dir = work / "infographic"
         info_dir.mkdir(parents=True, exist_ok=True)
+        infographic.write_brief_json(info_brief, info_dir / "brief.json")
         if local_infographic:
             if duration > 120:
                 raise ExplainCheckError("Shorten the local review to 120 seconds or less")
             local = info_dir / "local.png"
+            review_html = review_graphic.render_html(info_brief)
             review_graphic.draw(info_brief, local)
+            (info_dir / "review.html").write_text(review_html, encoding="utf-8")
+            brief_payload = json.loads((info_dir / "brief.json").read_text(encoding="utf-8"))
+            poster_failures = poster_guard.validate_review_poster(brief_payload, review_html, local)
+            if poster_failures:
+                raise ExplainCheckError(
+                    "Local review poster failed style guard:\n  " + "\n  ".join(poster_failures)
+                )
             infographics = [local]
-        infographic.write_brief_json(info_brief, info_dir / "brief.json")
         records: list[dict[str, object]] = []
         published_path: Path | None = None
         published_sha: str | None = None
@@ -462,6 +475,14 @@ def run_explain(
             name: _artifact_receipt(work / name) if (work / name).is_file() else None
             for name in ("board.json", "video.mp4", "page.html", "infographic.png")
         }
+        silent_waived = bool(allow_silent_preview and not backend.has_audio)
+        if board is not None:
+            check_passed = (
+                check_passed
+                and not warnings
+                and (backend.has_audio or allow_silent_preview)
+                and (video_report is None or video_report.passed)
+            )
         run = {
             "source": source.label,
             "pr": used["pr"],
@@ -472,6 +493,7 @@ def run_explain(
             "check": check_detail,
             "check_passed": check_passed,
             "voice": backend.name,
+            "silent_waived": silent_waived,
             "look": look_name,
             "estimate_seconds": round(estimate, 2),
             "predicted_seconds": round(predicted, 2),
@@ -493,6 +515,7 @@ def run_explain(
                 ],
             },
             "layout_warnings": warnings,
+            "video_guard": video_report.as_dict() if video_report is not None else None,
         }
         run_json = out_dir / "run.json"
         (work / "run.json").write_text(json.dumps(run, indent=2, sort_keys=True))

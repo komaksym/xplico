@@ -32,6 +32,7 @@ from xplico.explainer.media import verify_media
 from xplico.explainer.page import files_url
 from xplico.explainer.themes import DEFAULT_LOOK, Look, look
 from xplico.explainer.timing import check_stamped_cues, fit_sentences
+from xplico.explainer.video_guard import VideoGuardReport, check_video
 from xplico.explainer.voice import Backend
 from xplico.fonts import FONT_BOOTSTRAP_JS, FONT_WAIT_JS, font_face_css, font_license_notice
 from xplico.install import playwright_install, tool_install
@@ -96,6 +97,7 @@ class Rendered:
     frames: int
     layout_warnings: list[str]
     log: list[dict[str, Any]]
+    video_guard: VideoGuardReport | None = None
 
 
 def check_tools(*, need_video: bool = True) -> None:
@@ -422,6 +424,76 @@ def silence(cursor: float, out: Path) -> None:
         clips=0,
         what="ffmpeg silence",
     )  # fmt: skip
+
+
+def normalize_narration(src: Path, out: Path, cursor: float) -> None:
+    """Normalize narrated 48 kHz mono WAV to -16 LUFS, TP <= -1.5 dBFS, LRA 7."""
+    # Two-pass loudnorm preserves natural speech dynamics and avoids pumping.
+    target = "I=-16:TP=-1.5:LRA=7"
+    timeout = _audio_timeout(cursor)
+    try:
+        measure = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-hide_banner",
+                "-i",
+                str(src),
+                "-af",
+                f"loudnorm={target}:print_format=json",
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RenderError(
+            f"ffmpeg loudnorm measurement stalled and did not finish within {timeout:g}s"
+        ) from error
+    af = f"loudnorm={target}:linear=true"
+    if measure.returncode == 0:
+        match = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", measure.stderr, re.S)
+        if match:
+            try:
+                stats = json.loads(match.group(0))
+                input_i = float(stats["input_i"])
+                if math.isfinite(input_i) and input_i > -70.0:
+                    af = (
+                        f"loudnorm={target}:measured_I={stats['input_i']}:"
+                        f"measured_TP={stats['input_tp']}:"
+                        f"measured_LRA={stats['input_lra']}:"
+                        f"measured_thresh={stats['input_thresh']}:"
+                        f"offset={stats['target_offset']}:linear=true"
+                    )
+            except (KeyError, ValueError, TypeError):
+                pass
+    _run_audio_ffmpeg(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            str(src),
+            "-af",
+            af,
+            "-ar",
+            "48000",
+            "-ac",
+            "1",
+            "-c:a",
+            "pcm_s16le",
+            str(out),
+        ],
+        duration=cursor,
+        clips=0,
+        what="ffmpeg loudnorm",
+    )
 
 
 def overlapping_scenes(board: dict[str, Any]) -> list[str]:
@@ -788,6 +860,10 @@ async def _record_async(
             overlaps = [w for w in warnings if "overlaps code" in w]
             if overlaps:
                 raise RenderError("callout covers code:\n  " + "\n  ".join(overlaps))
+            if not keys_only:
+                off_frame = [w for w in warnings if "leaves the frame" in w]
+                if off_frame:
+                    raise RenderError("layout leaves the frame:\n  " + "\n  ".join(off_frame))
 
             keys = out / "keys"
             keys.mkdir(exist_ok=True)
@@ -1167,6 +1243,7 @@ def render(
     keys_only: bool = False,
     evidence_dir: Path | str | None = None,
     look_name: str = DEFAULT_LOOK,
+    allow_silent: bool = False,
 ) -> Rendered:
     theme = look(look_name)
     check_tools(need_video=not keys_only)
@@ -1190,17 +1267,24 @@ def render(
     narration = out / "narration.wav"
     if not keys_only:
         if backend.has_audio:
-            mix_narration(clips, cursor, narration)
+            raw_mix = out / "audio" / "mix_raw.wav"
+            mix_narration(clips, cursor, raw_mix)
+            normalize_narration(raw_mix, narration, cursor)
         else:
             silence(cursor, narration)
 
     warnings = record(board, out, narration, cursor, theme, keys_only=keys_only)
+    guard_report: VideoGuardReport | None = None
     if not keys_only:
         try:
             verify_media(out / "video.mp4", narration, cursor)
         except ValueError as error:
             raise RenderError(str(error)) from error
-    return Rendered(cursor, int(round(cursor * FPS)) + 1, warnings, log)
+        guard_report = check_video(
+            out / "video.mp4",
+            allow_silent=allow_silent,
+        )
+    return Rendered(cursor, int(round(cursor * FPS)) + 1, warnings, log, guard_report)
 
 
 def render_board(

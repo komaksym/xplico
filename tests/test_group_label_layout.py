@@ -437,7 +437,7 @@ def test_arrow_labels_clear_cards_text_and_each_other_in_every_look(
         assert colors["l1"] == rgb(key["change"])
         assert colors["l2"] == rgb(key["proof"])
         assert len({colors["req"], colors["ev"], colors["list"]}) == 3, (look, colors)
-        if look != "sorting":
+        if look == "dark":
             channels = [
                 int(c)
                 for c in colors["fieldGroup"]
@@ -477,8 +477,17 @@ def test_svelte_custom_host_and_restore_labels_clear_long_subtitles(tmp_path: Pa
         page.wait_for_function("window.ready === true", timeout=20000)
         page.evaluate("() => document.fonts.ready")
         page.evaluate("t => seek(t)", page.evaluate("() => window.BOARD.scenes[3].end - 0.45"))
+        arrow_labels = page.evaluate(
+            "() => [...document.querySelectorAll('.scene')[3].querySelectorAll('.oalabel')]"
+            ".filter(e => parseFloat(e.getAttribute('opacity') || getComputedStyle(e).opacity) > 0.05)"
+            ".map(e => e.textContent.trim())"
+        )
+        assert arrow_labels == ["Custom host", "Restore in finally"]
+        has_svg_ops = page.evaluate(
+            "() => document.querySelectorAll('.scene')[3].querySelectorAll('[data-sorting-token]').length > 0"
+        )
+        assert has_svg_ops, "stripe-editorial System View scene must render animated SVG operations"
         state = page.evaluate(OVERLAP_JS)
-        assert [label["text"] for label in state["labels"]] == ["Custom host", "Restore in finally"]
         assert state["hits"] == []
         assert state["outside"] == []
         browser.close()

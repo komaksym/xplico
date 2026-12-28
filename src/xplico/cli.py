@@ -104,6 +104,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="draw locally for narrated boards, or supply PNGs to gate (repeatable)",
     )
+    explain.add_argument(
+        "--allow-silent-preview",
+        action="store_true",
+        help="explicit waiver allowing --voice none to mark check_passed true on test previews",
+    )
 
     board = sub.add_parser("board", help="board tools for the story a video tells")
     board_sub = board.add_subparsers(dest="board_command", required=True)
@@ -260,6 +265,7 @@ def _main(argv: list[str] | None = None) -> int:
                 infographics=cands,
                 local_infographic=local,
                 look_name=args.look,
+                allow_silent_preview=args.allow_silent_preview,
             )
         except ExplainCheckError as error:
             print(str(error), file=sys.stderr)
