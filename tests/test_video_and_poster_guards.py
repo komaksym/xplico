@@ -738,7 +738,7 @@ def test_normalize_narration_timeout_raises_render_error(
     def raise_timeout(*_args: Any, **_kwargs: Any) -> Any:
         raise subprocess.TimeoutExpired(cmd="ffmpeg", timeout=1.0)
 
-    monkeypatch.setattr(explainer_render.subprocess, "run", raise_timeout)
+    monkeypatch.setattr(subprocess, "run", raise_timeout)
     with pytest.raises(explainer_render.RenderError, match="loudnorm measurement stalled"):
         explainer_render.normalize_narration(tmp_path / "in.wav", tmp_path / "out.wav", 2.0)
 
@@ -954,7 +954,7 @@ def test_video_guard_audio_codec_true_peak_and_transient_black_frame(
         return subprocess.CompletedProcess(cmd, 0, b"\x01\x00" * 48000, b"")
 
     with monkeypatch.context() as mp:
-        mp.setattr(video_guard.subprocess, "run", fake_run)
+        mp.setattr(subprocess, "run", fake_run)
         _metrics, afails = video_guard._measure_audio(
             tmp_path / "dummy.mp4",
             {"codec_name": "mp3", "sample_rate": "48000", "channels": 1, "bit_rate": "128000"},
@@ -968,7 +968,7 @@ def test_video_guard_audio_codec_true_peak_and_transient_black_frame(
         return subprocess.CompletedProcess(cmd, 0, b"\x01\x00" * 48000, b"")
 
     with monkeypatch.context() as mp:
-        mp.setattr(video_guard.subprocess, "run", fake_run_neg_inf)
+        mp.setattr(subprocess, "run", fake_run_neg_inf)
         nmetrics, nfails = video_guard._measure_audio(
             tmp_path / "dummy.mp4",
             {"codec_name": "aac", "sample_rate": "48000", "channels": 1, "bit_rate": "128000"},
