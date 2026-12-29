@@ -716,6 +716,11 @@ REVIEW_HTML_JS = (
       dotR: circle ? parseFloat(circle.getAttribute('r') || '0') : 0,
       used: patternUsed,
     },
+    theme: (
+      document.documentElement.getAttribute('data-theme') ||
+      (document.querySelector('[data-theme]') && document.querySelector('[data-theme]').getAttribute('data-theme')) ||
+      'light'
+    ),
     bodyBg,
     htmlBg,
     h1: h1 ? rectOf(h1) : null,
@@ -852,16 +857,17 @@ def _write_gray_png(path: Path, gray: np.ndarray[Any, Any]) -> None:
 
 
 def _ocr_fallback_words(
-    width: int, height: int, rgb: np.ndarray[Any, Any]
+    width: int, height: int, rgb: np.ndarray[Any, Any], *, dark: bool = False
 ) -> list[tuple[int, dict[str, float] | None]] | None:
     tesseract = shutil.which("tesseract")
     if not tesseract:
         return None
     import tempfile
 
-    # Keep only dark ink, like the infographic gate's ink read: colored slab
+    # Keep only text ink, like the infographic gate's ink read: colored slab
     # fills and bevels drop out so Tesseract segments the real words cleanly.
-    ink = np.where(rgb.mean(axis=2) < 90, 0, 255).astype(np.uint8)
+    luma = rgb.mean(axis=2)
+    ink = np.where(luma > 160 if dark else luma < 90, 0, 255).astype(np.uint8)
     fd, name = tempfile.mkstemp(prefix="xplico-style-ink-", suffix=".png")
     os.close(fd)
     ink_path = Path(name)
@@ -922,7 +928,7 @@ def _ocr_fallback_words(
     return found
 
 
-def _raster_style_findings(png: Path) -> list[Finding]:
+def _raster_style_findings(png: Path, *, theme: str = "light") -> list[Finding]:
     findings: list[Finding] = []
     decoded = _decode_png_rgb(png)
     if decoded is None:
@@ -935,34 +941,64 @@ def _raster_style_findings(png: Path) -> list[Finding]:
     high = arr.max(axis=2)
     low = arr.min(axis=2)
     sat = (high - low) / np.maximum(high, np.float32(1e-6))
-    light = float(np.mean(lum >= 0.90))
-    dark = float(np.mean(lum <= 0.35))
-    colored = float(np.mean((sat >= 0.10) & (lum > 0.30) & (lum < 0.97)))
-    if light < MIN_RASTER_LIGHT_RATIO:
-        findings.append(
-            Finding(
-                "style",
-                f"infographic.png canvas is not light: {light:.1%} near-white "
-                f"(< {MIN_RASTER_LIGHT_RATIO:.0%})",
+    is_dark = theme == "dark"
+    if is_dark:
+        canvas_dark = float(np.mean(lum <= 0.25))
+        bright = float(np.mean(lum >= 0.85))
+        colored = float(np.mean((sat >= 0.12) & (lum > 0.10) & (lum < 0.90)))
+        if canvas_dark < MIN_RASTER_LIGHT_RATIO:
+            findings.append(
+                Finding(
+                    "style",
+                    f"infographic.png canvas is not dark: {canvas_dark:.1%} dark "
+                    f"(< {MIN_RASTER_LIGHT_RATIO:.0%})",
+                )
             )
-        )
-    if dark > MAX_RASTER_DARK_RATIO:
-        findings.append(
-            Finding(
-                "style",
-                f"infographic.png has too much dark coverage: {dark:.1%} "
-                f"(> {MAX_RASTER_DARK_RATIO:.0%})",
+        if bright > MAX_RASTER_DARK_RATIO:
+            findings.append(
+                Finding(
+                    "style",
+                    f"infographic.png has too much bright coverage: {bright:.1%} "
+                    f"(> {MAX_RASTER_DARK_RATIO:.0%})",
+                )
             )
-        )
-    if not (MIN_RASTER_COLORED_RATIO <= colored <= MAX_RASTER_COLORED_RATIO):
-        findings.append(
-            Finding(
-                "style",
-                f"infographic.png colored area is {colored:.1%}, outside "
-                f"{MIN_RASTER_COLORED_RATIO:.0%}-{MAX_RASTER_COLORED_RATIO:.0%}",
+        if not (MIN_RASTER_COLORED_RATIO <= colored <= 0.45):
+            findings.append(
+                Finding(
+                    "style",
+                    f"infographic.png colored area is {colored:.1%}, outside "
+                    f"{MIN_RASTER_COLORED_RATIO:.0%}-45%",
+                )
             )
-        )
-    words = _ocr_fallback_words(width, height, rgb)
+    else:
+        light = float(np.mean(lum >= 0.90))
+        dark = float(np.mean(lum <= 0.35))
+        colored = float(np.mean((sat >= 0.10) & (lum > 0.30) & (lum < 0.97)))
+        if light < MIN_RASTER_LIGHT_RATIO:
+            findings.append(
+                Finding(
+                    "style",
+                    f"infographic.png canvas is not light: {light:.1%} near-white "
+                    f"(< {MIN_RASTER_LIGHT_RATIO:.0%})",
+                )
+            )
+        if dark > MAX_RASTER_DARK_RATIO:
+            findings.append(
+                Finding(
+                    "style",
+                    f"infographic.png has too much dark coverage: {dark:.1%} "
+                    f"(> {MAX_RASTER_DARK_RATIO:.0%})",
+                )
+            )
+        if not (MIN_RASTER_COLORED_RATIO <= colored <= MAX_RASTER_COLORED_RATIO):
+            findings.append(
+                Finding(
+                    "style",
+                    f"infographic.png colored area is {colored:.1%}, outside "
+                    f"{MIN_RASTER_COLORED_RATIO:.0%}-{MAX_RASTER_COLORED_RATIO:.0%}",
+                )
+            )
+    words = _ocr_fallback_words(width, height, rgb, dark=is_dark)
     if words is not None:
         total = sum(count for count, _box in words)
         boxes = [box for _count, box in words if box is not None]
@@ -1013,7 +1049,12 @@ def _style_findings(browser: Any, render_dir: Path) -> list[Finding]:
         )
     png = render_dir / "infographic.png"
     if review_mode and png.is_file() and png.stat().st_size > 0:
-        findings.extend(_raster_style_findings(png))
+        theme = "light"
+        if review_html.is_file():
+            with contextlib.suppress(OSError, UnicodeError):
+                if 'data-theme="dark"' in review_html.read_text(encoding="utf-8"):
+                    theme = "dark"
+        findings.extend(_raster_style_findings(png, theme=theme))
     return findings
 
 

@@ -88,10 +88,14 @@ def decode_rgb(png: Path) -> npt.NDArray[np.float32] | None:
 
 
 def ink_mask(rgb: npt.NDArray[np.float32], text: list[Box]) -> Ink:
-    """Dark or strongly colored pixels with OCR regions replaced by their backing."""
+    """Dark (or bright, on dark canvases) or saturated pixels with OCR regions masked."""
+    lum = rgb.mean(axis=2)
     top = rgb.max(axis=2)
     sat = (top - rgb.min(axis=2)) / np.maximum(top, 1e-6)
-    raw = (rgb.mean(axis=2) < DARK) | ((sat > SATURATED) & (top > 0.2))
+    if float(np.median(lum)) < 0.35:
+        raw = (lum > 0.45) | ((sat > SATURATED) & (top > 0.25))
+    else:
+        raw = (lum < DARK) | ((sat > SATURATED) & (top > 0.2))
     ink = raw.copy()
     for left, upper, width, height in text:
         y = slice(max(0, upper - TEXT_PAD), upper + height + TEXT_PAD)

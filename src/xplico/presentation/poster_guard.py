@@ -394,13 +394,20 @@ def validate_review_dom_metrics(data: dict[str, Any]) -> list[str]:
         and abs(float(dot_grid.get("dotR", 0)) - 1.3) <= 0.2
     ):
         findings.append("review poster is missing the inline 24px dot-grid SVG pattern (r=1.3)")
+    theme = str(data.get("theme") or "light").strip().lower()
     background_lum = _color_luminance(str(data.get("bodyBg") or ""))
     if background_lum is None:
         background_lum = _color_luminance(str(data.get("htmlBg") or ""))
-    if background_lum is not None and background_lum < 0.85:
-        findings.append(
-            f"review poster canvas background is not light (luminance {background_lum:.2f})"
-        )
+    if background_lum is not None:
+        if theme == "dark":
+            if background_lum > 0.25:
+                findings.append(
+                    f"review poster canvas background is not dark (luminance {background_lum:.2f})"
+                )
+        elif background_lum < 0.85:
+            findings.append(
+                f"review poster canvas background is not light (luminance {background_lum:.2f})"
+            )
 
     banned_selectors = data.get("bannedSelectors") or {}
     for selector in BANNED_REVIEW_SELECTORS:

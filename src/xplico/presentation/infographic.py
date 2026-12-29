@@ -382,10 +382,12 @@ READS = (
 # Luma below this is text ink. Navy text sits near 30; the darkest key color, bluish
 # green #009E73, sits near 106.
 INK_LUMA = 90
+DARK_INK_LUMA = 195
 _FILTERS = {
     "up2x": "scale=iw*2:ih*2",
     "ink": f"format=gray,geq=lum='if(lt(lum(X\\,Y)\\,{INK_LUMA})\\,0\\,255)'",
 }
+_DARK_INK_FILTER = f"format=gray,geq=lum='if(gt(lum(X\\,Y)\\,{DARK_INK_LUMA})\\,0\\,255)'"
 
 
 def tokenize(text: str) -> list[str]:
@@ -1547,6 +1549,11 @@ def _filtered_png(png: Path, kind: str) -> Path | None:
         return None
     fd, tmp = tempfile.mkstemp(prefix=f"xplico-{kind}-", suffix=".png")
     os.close(fd)
+    vf = _FILTERS[kind]
+    if kind == "ink":
+        rgb = diagram.decode_rgb(png)
+        if rgb is not None and float(np.median(rgb.mean(axis=2))) < 0.35:
+            vf = _DARK_INK_FILTER
     try:
         done = subprocess.run(
             [
@@ -1557,7 +1564,7 @@ def _filtered_png(png: Path, kind: str) -> Path | None:
                 "-i",
                 str(png),
                 "-vf",
-                _FILTERS[kind],
+                vf,
                 "-compression_level",
                 "1",
                 tmp,

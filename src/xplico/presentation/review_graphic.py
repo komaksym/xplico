@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import math
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from typing import Any
 from xplico.explainer.review import Review, Stop
 from xplico.fonts import FONT_WAIT_JS, font_face_css, font_license_notice
 from xplico.presentation.infographic import BriefLine, InfographicBrief, Relation
-from xplico.styles import SLAB_TONES, SlabTone, slab_tone
+from xplico.styles import SLAB_TONES, SLAB_TONES_DARK, SlabTone, slab_tone
 from xplico.styles import STRIPE_EDITORIAL as _S
 
 DISCLOSURE = "Generated locally by Xplico"
@@ -36,6 +37,118 @@ ANCHOR_GAP = 11.0
 ANCHOR_RADIUS = 5.5
 GUIDE_COLOR = "#64748B"
 LEADER_COLOR = "#64748B"
+
+
+@dataclass(frozen=True, slots=True)
+class _PosterTheme:
+    name: str
+    color_scheme: str
+    canvas: str
+    dot_grid: str
+    ink: str
+    axis: str
+    guide: str
+    leader: str
+    shadow: str
+    shadow_bottom_opacity: str
+    shadow_upper_opacity: str
+    inset_fill: str
+    inset_opacity: str
+    bridge_top: str
+    via_fill: str
+    anchor_stroke: str
+    reticle_fill: str
+    reticle_opacity: float
+    tones: dict[str, SlabTone]
+
+
+_LIGHT_THEME = _PosterTheme(
+    name="light",
+    color_scheme="light",
+    canvas="#FFFFFF",
+    dot_grid="#E3E8EE",
+    ink="#0A2540",
+    axis="#CBD5E1",
+    guide=GUIDE_COLOR,
+    leader=LEADER_COLOR,
+    shadow="#0A2540",
+    shadow_bottom_opacity="0.13",
+    shadow_upper_opacity="0.055",
+    inset_fill="#FFFFFF",
+    inset_opacity="0.22",
+    bridge_top="#FFFFFF",
+    via_fill="#FFFFFF",
+    anchor_stroke="#FFFFFF",
+    reticle_fill="#FFFFFF",
+    reticle_opacity=0.45,
+    tones=SLAB_TONES,
+)
+_DARK_THEME = _PosterTheme(
+    name="dark",
+    color_scheme="dark",
+    canvas="#0E1320",
+    dot_grid="#1C2538",
+    ink="#ECEFF4",
+    axis="#27324A",
+    guide="#94A3B8",
+    leader="#94A3B8",
+    shadow="#02040A",
+    shadow_bottom_opacity="0.58",
+    shadow_upper_opacity="0.32",
+    inset_fill="#FFFFFF",
+    inset_opacity="0.06",
+    bridge_top="#24324B",
+    via_fill="#0E1320",
+    anchor_stroke="#0E1320",
+    reticle_fill="#FFFFFF",
+    reticle_opacity=0.14,
+    tones=SLAB_TONES_DARK,
+)
+_POSTER_THEMES: dict[str, _PosterTheme] = {"light": _LIGHT_THEME, "dark": _DARK_THEME}
+_ACTIVE_THEME: ContextVar[_PosterTheme] = ContextVar("xplico_poster_theme", default=_LIGHT_THEME)
+
+
+def _poster_theme(theme: str) -> _PosterTheme:
+    try:
+        return _POSTER_THEMES[theme]
+    except KeyError as error:
+        raise ValueError(f"theme {theme!r} is not one of light, dark") from error
+
+
+def _white_top(tone: SlabTone, light_t: float) -> str:
+    pal = _ACTIVE_THEME.get()
+    if pal.name == "dark":
+        return _hex_blend(tone.top, tone.accent, 0.22)
+    return _hex_blend("#FFFFFF", tone.top, light_t)
+
+
+def _tint_top(tone: SlabTone, light_t: float) -> str:
+    pal = _ACTIVE_THEME.get()
+    if pal.name == "dark":
+        return _hex_blend(tone.top, tone.accent, 0.34)
+    return _hex_blend(tone.left, "#FFFFFF", light_t)
+
+
+def _art_tone(tone: SlabTone) -> SlabTone:
+    pal = _ACTIVE_THEME.get()
+    if pal.name != "dark":
+        return tone
+    # Slightly calmer inner icon accent keeps dark icons crisp inside bright slab rims
+    # and prevents Tesseract from reading high-contrast isometric lines as letters.
+    return SlabTone(
+        name=tone.name,
+        top=tone.top,
+        left=tone.left,
+        right=tone.right,
+        accent=_hex_blend(tone.accent, tone.top, 0.42),
+        ink=tone.ink,
+    )
+
+
+def _theme_tone(name: str) -> SlabTone:
+    return _art_tone(_ACTIVE_THEME.get().tones[name])
+
+
 CALLOUT_MIN_GAP = 64
 CALLOUT_MIN_CENTER = 180
 CALLOUT_MAX_CENTER = 960
@@ -2158,10 +2271,11 @@ def _iso_trace(
     via_end: bool = False,
     via_start: bool = False,
     via_r: float = 4.6,
-    via_fill: str = "#FFFFFF",
+    via_fill: str | None = None,
     opacity: float = 0.78,
     dash: str = "",
 ) -> str:
+    resolved_via_fill = _ACTIVE_THEME.get().via_fill if via_fill is None else via_fill
     screen = [iso(gx, gy, 0.0) for gx, gy in pts_2d]
     d = "M " + " L ".join(_fmt_pt(pt) for pt in screen)
     da = f' stroke-dasharray="{dash}"' if dash else ""
@@ -2174,13 +2288,13 @@ def _iso_trace(
         sx, sy = screen[0]
         out.append(
             f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="{via_r:.1f}" '
-            f'fill="{via_fill}" stroke="{stroke}" stroke-width="{max(1.8, sw):.2f}"/>'
+            f'fill="{resolved_via_fill}" stroke="{stroke}" stroke-width="{max(1.8, sw):.2f}"/>'
         )
     if via_end:
         ex, ey = screen[-1]
         out.append(
             f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="{via_r:.1f}" '
-            f'fill="{via_fill}" stroke="{stroke}" stroke-width="{max(1.8, sw):.2f}"/>'
+            f'fill="{resolved_via_fill}" stroke="{stroke}" stroke-width="{max(1.8, sw):.2f}"/>'
         )
     return "".join(out)
 
@@ -2283,7 +2397,7 @@ def _extrude_plane_shape(
 
 def _draw_parser_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: float) -> str:
     """3D token blocks flowing through upright curly braces flanking an isometric gear."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.35)
+    white_top = _white_top(tone, 0.35)
     soft_side = _hex_blend(tone.left, tone.right, 0.35)
     parts: list[str] = []
     # Guide track under token stream running along gy from top-right to bottom-left.
@@ -2417,8 +2531,8 @@ def _draw_parser_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: 
 
 def _draw_router_art(iso: Any, tone: SlabTone, s: float) -> str:
     """3x3 raised isometric routing matrix with active branch paths and peripheral nodes."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.30)
-    active_top = _hex_blend(tone.left, "#FFFFFF", 0.35)
+    white_top = _white_top(tone, 0.30)
+    active_top = _tint_top(tone, 0.35)
     parts: list[str] = []
     # Connecting PCB routing traces behind and around matrix.
     traces = [
@@ -2525,8 +2639,8 @@ def _draw_chip_assembly(
     traces: bool = True,
 ) -> str:
     """Shared native 3D isometric microchip die with extruded pins and PCB traces."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.25)
-    die_top = _hex_blend(tone.left, "#FFFFFF", 0.32)
+    white_top = _white_top(tone, 0.25)
+    die_top = _tint_top(tone, 0.32)
     parts: list[str] = []
     offsets = [-r_outer * 0.58 + (2 * r_outer * 0.58) * (i / max(1, pins - 1)) for i in range(pins)]
     if pins == 1:
@@ -2677,13 +2791,14 @@ def _draw_chip_assembly(
         iso(cx_g + inset, cy_g + inset, 25.0 * s),
         iso(cx_g - inset, cy_g + inset, 25.0 * s),
     ]
+    pal = _ACTIVE_THEME.get()
     parts.append(
         _iso_poly(
             reticle,
-            "#FFFFFF",
+            pal.reticle_fill,
             tone.accent,
             max(1.5, sw * 0.72),
-            fill_opacity=0.45,
+            fill_opacity=pal.reticle_opacity,
             stroke_opacity=0.65,
         )
     )
@@ -2727,7 +2842,7 @@ def _draw_chip_assembly(
 
 def _draw_compute_art(iso: Any, tone: SlabTone, s: float) -> str:
     """Full-slab 3D isometric microchip die with extruded pins, traces, and memory blocks."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    white_top = _white_top(tone, 0.28)
     parts = [
         _iso_box(
             iso,
@@ -2764,7 +2879,7 @@ def _draw_compute_art(iso: Any, tone: SlabTone, s: float) -> str:
 
 def _draw_guard_art(iso: Any, tone: SlabTone, s: float) -> str:
     """3D framed isometric shield plate resting on a stepped pedestal with gate traces."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    white_top = _white_top(tone, 0.28)
     parts: list[str] = []
     # Subtle perimeter gate rails and corner anchor posts.
     parts.append(
@@ -2865,7 +2980,7 @@ def _draw_guard_art(iso: Any, tone: SlabTone, s: float) -> str:
 
 def _draw_storage_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: float) -> str:
     """Three 3D isometric stacked cylindrical datastore drums with data bands and traces."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    white_top = _white_top(tone, 0.28)
     shade = _hex_blend(tone.left, tone.accent, 0.20)
     r_big = max(36.0, half_w * 0.145)
     ry_big = max(14.0, half_h * 0.15)
@@ -2939,9 +3054,10 @@ def _draw_storage_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s:
 
 def _draw_test_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: float) -> str:
     """3D isometric verification checklist matrix with raised checkmark badge (no shield)."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.22)
-    check_accent = SLAB_TONES["mint"].accent
-    check_fill = SLAB_TONES["mint"].right
+    white_top = _white_top(tone, 0.22)
+    mint_tone = _theme_tone("mint")
+    check_accent = mint_tone.accent
+    check_fill = mint_tone.right
     parts: list[str] = [
         _iso_trace(
             iso, [(-0.76, -0.18), (-0.54, -0.18)], tone.accent, 2.0, via_start=True, opacity=0.64
@@ -2980,7 +3096,7 @@ def _draw_test_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: fl
                 12.0 * s,
                 16.0 * s,
                 check_fill,
-                SLAB_TONES["mint"].left,
+                mint_tone.left,
                 check_fill,
                 check_accent,
                 1.9,
@@ -3018,7 +3134,7 @@ def _draw_test_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: fl
             0.0,
             26.0 * s,
             check_fill,
-            SLAB_TONES["mint"].left,
+            mint_tone.left,
             check_accent,
             2.2,
             bands=0,
@@ -3035,7 +3151,7 @@ def _draw_test_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: fl
 
 def _draw_docs_art(iso: Any, tone: SlabTone, s: float) -> str:
     """Three layered 3D isometric blueprint sheets with geometric diagram lines."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.22)
+    white_top = _white_top(tone, 0.22)
     parts: list[str] = [
         _iso_trace(
             iso, [(-0.74, -0.52), (-0.42, -0.52)], tone.accent, 1.8, via_start=True, opacity=0.48
@@ -3106,7 +3222,7 @@ def _draw_docs_art(iso: Any, tone: SlabTone, s: float) -> str:
 
 def _draw_module_art(iso: Any, tone: SlabTone, s: float) -> str:
     """Interlocking dual-cube 3D assembly with raised bus bars and PCB traces."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    white_top = _white_top(tone, 0.28)
     parts: list[str] = [
         _iso_trace(
             iso, [(-0.74, -0.18), (-0.50, -0.18)], tone.accent, 2.0, via_start=True, opacity=0.66
@@ -3177,7 +3293,7 @@ def _draw_module_art(iso: Any, tone: SlabTone, s: float) -> str:
 
 def _draw_plugin_art(iso: Any, tone: SlabTone, s: float) -> str:
     """Interlocking 3D plugin cartridge snapping into a recessed host socket rail."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.30)
+    white_top = _white_top(tone, 0.30)
     slot_fill = _hex_blend(tone.left, tone.right, 0.45)
     parts: list[str] = [
         _iso_trace(
@@ -3378,9 +3494,9 @@ def _draw_plugin_art(iso: Any, tone: SlabTone, s: float) -> str:
 
 def _draw_ledger_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: float) -> str:
     """3D isometric receipt/ledger plate with ruled rows, coin stack, and save check."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
-    coin_tone = SLAB_TONES["amber"]
-    coin_top = _hex_blend("#FFFFFF", coin_tone.top, 0.32)
+    white_top = _white_top(tone, 0.28)
+    coin_tone = _theme_tone("amber")
+    coin_top = _white_top(coin_tone, 0.32)
     z_top = 16.0 * s
     parts: list[str] = [
         _iso_trace(
@@ -3523,7 +3639,7 @@ def _draw_ledger_art(iso: Any, tone: SlabTone, half_w: float, half_h: float, s: 
 
 def _draw_wrapper_art(iso: Any, tone: SlabTone, s: float) -> str:
     """Full-slab 3D nested enclosing wrapper frame around a core block with flow chevrons."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.30)
+    white_top = _white_top(tone, 0.30)
     parts: list[str] = [
         # Entry and exit flow rails entering/leaving through wrapper frame gaps.
         _iso_trace(
@@ -3641,7 +3757,7 @@ def _draw_async_split_art(
     iso: Any, tone: SlabTone, cx_g: float, cy_g: float, half_w: float, half_h: float, s: float
 ) -> str:
     """Split half-slab async coroutine ring with curved parallel non-blocking flow arcs."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.34)
+    white_top = _white_top(tone, 0.34)
     rx = max(34.0, half_w * 0.135)
     ry = max(16.0, half_h * 0.175)
     z_ring = 14.0 * s
@@ -3723,7 +3839,7 @@ def _draw_async_split_art(
 
 def _draw_sync_split_art(iso: Any, tone: SlabTone, cx_g: float, cy_g: float, s: float) -> str:
     """Split half-slab sync sequential step-block pipeline along a straight flow arrow."""
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.30)
+    white_top = _white_top(tone, 0.30)
     parts: list[str] = [
         # Straight sequential backbone rail + crisp exit arrow (zero CPU pins or PCB traces).
         _iso_trace(
@@ -3743,7 +3859,7 @@ def _draw_sync_split_art(iso: Any, tone: SlabTone, cx_g: float, cy_g: float, s: 
         (0.24, 0.46, 32.0 * s),
     )
     for idx, (y0, y1, z1) in enumerate(steps):
-        top_fill = white_top if idx % 2 == 0 else _hex_blend(tone.top, "#FFFFFF", 0.35)
+        top_fill = white_top if idx % 2 == 0 else _white_top(tone, 0.65)
         parts.append(
             _iso_box(
                 iso,
@@ -3823,7 +3939,7 @@ def _draw_split_child_art(
 ) -> str:
     """Simplified bold 3D isometric sub-module scaled natively for one split half-slab."""
     sw = 2.3
-    white_top = _hex_blend("#FFFFFF", tone.top, 0.28)
+    white_top = _white_top(tone, 0.28)
     if role == "wrapper":
         words = {word.lower() for word in _words(child_label)}
         is_async = "async" in words or ("sync" not in words and side == "left")
@@ -4016,7 +4132,8 @@ def _draw_split_child_art(
         ]
         return "".join(parts)
     if role == "test":
-        check_accent = SLAB_TONES["mint"].accent
+        mint_tone = _theme_tone("mint")
+        check_accent = mint_tone.accent
         r_px = max(24.0, half_w * 0.095)
         ry_px = max(11.0, half_h * 0.12)
         bx, by = iso(cx_g, cy_g, 20.0 * z_scale)
@@ -4029,8 +4146,8 @@ def _draw_split_child_art(
                 ry_px,
                 0.0,
                 20.0 * z_scale,
-                SLAB_TONES["mint"].right,
-                SLAB_TONES["mint"].left,
+                mint_tone.right,
+                mint_tone.left,
                 check_accent,
                 sw,
                 bands=0,
@@ -4102,26 +4219,29 @@ def _prism_svg(
     in_radii = (r_tb * 0.72, r_lr * 0.72, r_tb * 0.72, r_lr * 0.72)
     in_d = _rounded_loop_d(in_pts, in_radii)
 
+    pal = _ACTIVE_THEME.get()
     if is_bottom:
-        shadow_opacity = "0.13"
+        shadow_opacity = pal.shadow_bottom_opacity
         shadow_dy = 34.0
         shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 1.0, half_h * 1.0)
         shadow_filter = "slab-shadow"
     else:
-        shadow_opacity = "0.055"
+        shadow_opacity = pal.shadow_upper_opacity
         shadow_dy = 16.0
         shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 0.96, half_h * 0.94)
         shadow_filter = "upper-shadow"
     shadow_d = _rounded_loop_d(shadow_pts, radii)
 
     iso = _make_iso(cx, cy, half_w * art_scale, half_h * art_scale, z_scale)
-    art = _draw_role_art(slab.icon_role, iso, tone, half_w * art_scale, half_h * art_scale, z_scale)
+    art = _draw_role_art(
+        slab.icon_role, iso, _art_tone(tone), half_w * art_scale, half_h * art_scale, z_scale
+    )
     return (
-        f'<path d="{shadow_d}" fill="#0A2540" opacity="{shadow_opacity}" filter="url(#{shadow_filter})"/>'
+        f'<path d="{shadow_d}" fill="{pal.shadow}" opacity="{shadow_opacity}" filter="url(#{shadow_filter})"/>'
         f"{walls}"
         f'<path d="{top_d}" fill="url(#grad-{tone.name})" stroke="{tone.accent}" '
         f'stroke-width="2.2" stroke-linejoin="round"/>'
-        f'<path d="{in_d}" fill="#FFFFFF" fill-opacity="0.22" stroke="{tone.accent}" '
+        f'<path d="{in_d}" fill="{pal.inset_fill}" fill-opacity="{pal.inset_opacity}" stroke="{tone.accent}" '
         f'stroke-opacity="0.28" stroke-width="1.5" stroke-linejoin="round"/>'
         f'<g {icon_attr} class="slab-icon">{art}</g>'
     )
@@ -4179,14 +4299,15 @@ def _split_slab_svg(
     )
     se_in_radii = (r_cut * 0.65, r_outer_lr * 0.65, r_outer_tb * 0.65, r_cut * 0.65)
 
+    pal = _ACTIVE_THEME.get()
     # Unified soft ground shadow beneath the paired silhouette.
     if is_bottom:
-        shadow_opacity = "0.13"
+        shadow_opacity = pal.shadow_bottom_opacity
         shadow_dy = 34.0
         shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 1.0, half_h * 1.0)
         shadow_filter = "slab-shadow"
     else:
-        shadow_opacity = "0.055"
+        shadow_opacity = pal.shadow_upper_opacity
         shadow_dy = 16.0
         shadow_pts = _diamond(cx, cy + shadow_dy, half_w * 0.96, half_h * 0.94)
         shadow_filter = "upper-shadow"
@@ -4210,10 +4331,11 @@ def _split_slab_svg(
         and ({"module", "parser"} & {role_left, role_right})
     ):
         role_left = role_right = "compute"
+    art_tone = _art_tone(tone)
     art_nw = _draw_split_child_art(
         role_left,
         iso_art,
-        tone,
+        art_tone,
         -0.54,
         0.0,
         half_w * art_scale,
@@ -4225,7 +4347,7 @@ def _split_slab_svg(
     art_se = _draw_split_child_art(
         role_right,
         iso_art,
-        tone,
+        art_tone,
         0.54,
         0.0,
         half_w * art_scale,
@@ -4244,7 +4366,7 @@ def _split_slab_svg(
         -0.10,
         -2.0,
         5.0 * z_scale,
-        "#FFFFFF",
+        pal.bridge_top,
         tone.left,
         tone.right,
         tone.accent,
@@ -4257,7 +4379,7 @@ def _split_slab_svg(
         0.22,
         -2.0,
         5.0 * z_scale,
-        "#FFFFFF",
+        pal.bridge_top,
         tone.left,
         tone.right,
         tone.accent,
@@ -4269,7 +4391,7 @@ def _split_slab_svg(
         f"{nw_walls}"
         f'<path d="{_rounded_loop_d(nw_pts, nw_radii)}" fill="url(#grad-{tone.name})" '
         f'stroke="{tone.accent}" stroke-width="2.2" stroke-linejoin="round"/>'
-        f'<path d="{_rounded_loop_d(nw_in_pts, nw_in_radii)}" fill="#FFFFFF" fill-opacity="0.22" '
+        f'<path d="{_rounded_loop_d(nw_in_pts, nw_in_radii)}" fill="{pal.inset_fill}" fill-opacity="{pal.inset_opacity}" '
         f'stroke="{tone.accent}" stroke-opacity="0.28" stroke-width="1.5" stroke-linejoin="round"/>'
         f'<g data-icon class="slab-icon">{art_nw}</g>'
         "</g>"
@@ -4279,13 +4401,13 @@ def _split_slab_svg(
         f"{se_walls}"
         f'<path d="{_rounded_loop_d(se_pts, se_radii)}" fill="url(#grad-{tone.name})" '
         f'stroke="{tone.accent}" stroke-width="2.2" stroke-linejoin="round"/>'
-        f'<path d="{_rounded_loop_d(se_in_pts, se_in_radii)}" fill="#FFFFFF" fill-opacity="0.22" '
+        f'<path d="{_rounded_loop_d(se_in_pts, se_in_radii)}" fill="{pal.inset_fill}" fill-opacity="{pal.inset_opacity}" '
         f'stroke="{tone.accent}" stroke-opacity="0.28" stroke-width="1.5" stroke-linejoin="round"/>'
         f'<g class="split-icon">{art_se}</g>'
         "</g>"
     )
     return (
-        f'<path d="{shadow_d}" fill="#0A2540" opacity="{shadow_opacity}" filter="url(#{shadow_filter})"/>'
+        f'<path d="{shadow_d}" fill="{pal.shadow}" opacity="{shadow_opacity}" filter="url(#{shadow_filter})"/>'
         f"{nw_html}{bridges}{se_html}"
     )
 
@@ -4424,20 +4546,33 @@ def _slabs_from_info(info: InfographicBrief) -> tuple[tuple[Slab, ...], bool]:
     return tuple(built), info.layout == "binary-comparison"
 
 
-def render_html(info: InfographicBrief) -> str:
+def render_html(info: InfographicBrief, *, theme: str = "light") -> str:
     """Render the self-contained 1920x1080 isometric review poster HTML."""
 
+    pal = _poster_theme(theme)
+    token = _ACTIVE_THEME.set(pal)
+    try:
+        return _render_html_with_theme(info, pal)
+    finally:
+        _ACTIVE_THEME.reset(token)
+
+
+def _render_html_with_theme(info: InfographicBrief, pal: _PosterTheme) -> str:
     slabs, comparison = _slabs_from_info(info)
     headline_line = next((line.text for line in info.lines if line.role == "headline"), "")
     headline = html.escape(headline_line or info.title)
     placements, sides = _slab_placements(slabs, comparison)
     lanes = _lanes(placements, sides)
 
-    used_tones = {slab.tone for slab in slabs if slab.tone in SLAB_TONES} or {"sky"}
+    used_tones = {slab.tone for slab in slabs if slab.tone in pal.tones} or {"sky"}
     gradient_defs = []
     for tone_name in sorted(used_tones):
-        tone = SLAB_TONES[tone_name]
-        hi = _hex_blend("#FFFFFF", tone.top, 0.78)
+        tone = pal.tones[tone_name]
+        hi = (
+            _hex_blend(tone.top, tone.accent, 0.16)
+            if pal.name == "dark"
+            else _hex_blend("#FFFFFF", tone.top, 0.78)
+        )
         lo = _hex_blend(tone.top, tone.right, 0.78)
         gradient_defs.append(
             f'<linearGradient id="grad-{tone.name}" x1="0" y1="0" x2="0.85" y2="1">'
@@ -4448,7 +4583,7 @@ def render_html(info: InfographicBrief) -> str:
         )
 
     axis = (
-        '<line x1="960" y1="120" x2="960" y2="990" stroke="#CBD5E1" '
+        f'<line x1="960" y1="120" x2="960" y2="990" stroke="{pal.axis}" '
         'stroke-width="2" stroke-dasharray="7 7"/>'
     )
 
@@ -4465,7 +4600,7 @@ def render_html(info: InfographicBrief) -> str:
     for rev_idx, placement in enumerate(reversed(placements)):
         is_bottom = rev_idx == 0
         slab = placement.slab
-        tone = slab_tone(slab.tone)
+        tone = slab_tone(slab.tone, theme=pal.name)
         z_scale = min(1.0, placement.half_h / 145.0)
         if comparison:
             z_scale = min(0.86, placement.half_h / 160.0)
@@ -4516,7 +4651,7 @@ def render_html(info: InfographicBrief) -> str:
                 if end_y - start_y > 16.0:
                     guides.append(
                         f'<path d="M {x:.1f} {start_y:.1f} V {end_y:.1f}" fill="none" '
-                        f'stroke="{GUIDE_COLOR}" stroke-width="2.2" stroke-dasharray="6 6" '
+                        f'stroke="{pal.guide}" stroke-width="2.2" stroke-dasharray="6 6" '
                         f'stroke-linecap="round"/>'
                     )
             # Subtle center chevron strictly in open vertical gaps between slabs.
@@ -4527,7 +4662,7 @@ def render_html(info: InfographicBrief) -> str:
                 chevrons.append(
                     f'<path d="M {upper.cx - 8:.1f} {mid_y - 4:.1f} '
                     f'L {upper.cx:.1f} {mid_y + 4:.1f} L {upper.cx + 8:.1f} {mid_y - 4:.1f}" '
-                    f'fill="none" stroke="{GUIDE_COLOR}" stroke-width="2" '
+                    f'fill="none" stroke="{pal.guide}" stroke-width="2" '
                     f'stroke-linecap="round" stroke-linejoin="round"/>'
                 )
     else:
@@ -4550,12 +4685,12 @@ def render_html(info: InfographicBrief) -> str:
         mid_x = (lx + rx) * 0.5
         guides.append(
             f'<path d="M {lx:.1f} {ly:.1f} H {mid_x:.1f} V {ry:.1f} H {rx:.1f}" fill="none" '
-            f'stroke="{GUIDE_COLOR}" stroke-width="2.4" stroke-linecap="round" '
+            f'stroke="{pal.guide}" stroke-width="2.4" stroke-linecap="round" '
             f'stroke-linejoin="round"/>'
         )
         chevrons.append(
             f'<path d="M {rx - 10:.1f} {ry - 6:.1f} L {rx - 3:.1f} {ry:.1f} '
-            f'L {rx - 10:.1f} {ry + 6:.1f}" fill="none" stroke="{GUIDE_COLOR}" '
+            f'L {rx - 10:.1f} {ry + 6:.1f}" fill="none" stroke="{pal.guide}" '
             f'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
         )
         for group_placements in (left_group, right_group):
@@ -4572,7 +4707,7 @@ def render_html(info: InfographicBrief) -> str:
                     if end_y - start_y > 16.0:
                         guides.append(
                             f'<path d="M {x:.1f} {start_y:.1f} V {end_y:.1f}" fill="none" '
-                            f'stroke="{GUIDE_COLOR}" stroke-width="2.2" stroke-dasharray="6 6" '
+                            f'stroke="{pal.guide}" stroke-width="2.2" stroke-dasharray="6 6" '
                             f'stroke-linecap="round"/>'
                         )
 
@@ -4582,7 +4717,7 @@ def render_html(info: InfographicBrief) -> str:
     side_map = dict(sides)
     for index, placement in enumerate(placements):
         slab = placement.slab
-        tone = slab_tone(slab.tone)
+        tone = slab_tone(slab.tone, theme=pal.name)
         side = side_map[index]
         lane_y = lanes.get(index, placement.cy)
         tip_x = _rounded_tip_x(
@@ -4604,10 +4739,10 @@ def render_html(info: InfographicBrief) -> str:
             leader_d = f"M {start_x:.1f} {lane_y:.1f} H {elbow_x:.1f} V {ay:.1f} H {ax:.1f}"
         leaders_svg.append(
             f'<path data-leader="{slab.id}" data-for="{slab.id}" d="{leader_d}" fill="none" '
-            f'stroke="{LEADER_COLOR}" stroke-width="2.4" stroke-linecap="round" '
+            f'stroke="{pal.leader}" stroke-width="2.4" stroke-linecap="round" '
             f'stroke-linejoin="round"/>'
             f'<circle data-anchor="{slab.id}" cx="{ax:.1f}" cy="{ay:.1f}" r="{ANCHOR_RADIUS:.1f}" '
-            f'fill="{tone.accent}" stroke="#FFFFFF" stroke-width="2.5"/>'
+            f'fill="{tone.accent}" stroke="{pal.anchor_stroke}" stroke-width="2.5"/>'
         )
         callouts_html.append(
             f'<div class="{callout_class}" data-callout data-for="{slab.id}" '
@@ -4619,7 +4754,7 @@ def render_html(info: InfographicBrief) -> str:
         'xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
         '<defs><pattern id="dot-grid-pattern" width="24" height="24" '
         'patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.3" '
-        'fill="#E3E8EE"/></pattern></defs>'
+        f'fill="{pal.dot_grid}"/></pattern></defs>'
         '<rect width="1920" height="1080" fill="url(#dot-grid-pattern)"/></svg>'
     )
     stage = (
@@ -4638,20 +4773,21 @@ def render_html(info: InfographicBrief) -> str:
     )
     css = f"""{font_face_css()}{_S.css_root_block()}
 * {{ box-sizing:border-box; margin:0; padding:0 }}
-html, body {{ width:1920px; height:1080px; overflow:hidden; background:#FFFFFF }}
-body {{ color:#0A2540; font-family:var(--sans); font-feature-settings:"ss01";
+html, body {{ width:1920px; height:1080px; overflow:hidden; background:{pal.canvas};
+  color-scheme:{pal.color_scheme} }}
+body {{ color:{pal.ink}; font-family:var(--sans); font-feature-settings:"ss01";
   font-variant-ligatures:none }}
 .poster {{ position:relative; width:1920px; height:1080px; overflow:hidden;
-  background:#FFFFFF }}
+  background:{pal.canvas} }}
 .dot-grid {{ position:absolute; left:0; top:0; width:1920px; height:1080px;
   display:block }}
 .stage {{ position:absolute; left:0; top:0; width:1920px; height:1080px;
   display:block }}
 h1 {{ position:absolute; left:72px; top:64px; max-width:540px;
-  font:700 48px/1.10 var(--sans); letter-spacing:-0.02em; color:#0A2540;
+  font:700 48px/1.10 var(--sans); letter-spacing:-0.02em; color:{pal.ink};
   white-space:normal; text-wrap:balance; font-variant-ligatures:none }}
 .callout {{ position:absolute; width:{CALLOUT_WIDTH}px;
-  font:700 26px/1.22 var(--sans); letter-spacing:0; color:#0A2540;
+  font:700 26px/1.22 var(--sans); letter-spacing:0; color:{pal.ink};
   white-space:normal; overflow-wrap:normal; transform:translateY(-50%);
   font-variant-ligatures:none }}
 .callout.left {{ left:{CALLOUT_LEFT_X}px; padding-right:16px; text-align:right }}
@@ -4659,20 +4795,20 @@ h1 {{ position:absolute; left:72px; top:64px; max-width:540px;
 """
     callouts_joined = "".join(callouts_html)
     return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        f'<style>{css}</style></head><body><div class="poster">{dot_grid}{stage}'
-        f"<h1>{headline}</h1>{callouts_joined}</div>"
+        f'<!doctype html><html lang="en" data-theme="{pal.name}"><head><meta charset="utf-8">'
+        f'<style>{css}</style></head><body><div class="poster" data-theme="{pal.name}">'
+        f"{dot_grid}{stage}<h1>{headline}</h1>{callouts_joined}</div>"
         f"{font_license_notice()}</body></html>"
     )
 
 
-def draw(info: InfographicBrief, path: Path) -> None:
+def draw(info: InfographicBrief, path: Path, *, theme: str = "light") -> None:
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         page = browser.new_page(viewport={"width": CANVAS_W, "height": CANVAS_H})
-        page.set_content(render_html(info))
+        page.set_content(render_html(info, theme=theme))
         page.evaluate(FONT_WAIT_JS)
         page.evaluate(
             """() => {

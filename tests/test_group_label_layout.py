@@ -425,6 +425,8 @@ def test_arrow_labels_clear_cards_text_and_each_other_in_every_look(
             l1: getComputedStyle(lab('1,,3')).color,
             l2: getComputedStyle(lab('empty_value')).color,
             fieldGroup: getComputedStyle(document.querySelector('.grp[data-id="field"]')).borderColor,
+            sortStrokes: [...document.querySelectorAll('.sort-layer .sort-node [stroke]')]
+              .map(el => (el.getAttribute('stroke') || '').toLowerCase()),
           };
         }""")
 
@@ -438,16 +440,8 @@ def test_arrow_labels_clear_cards_text_and_each_other_in_every_look(
         assert colors["l2"] == rgb(key["proof"])
         assert len({colors["req"], colors["ev"], colors["list"]}) == 3, (look, colors)
         if look == "dark":
-            channels = [
-                int(c)
-                for c in colors["fieldGroup"]
-                .replace("rgba(", "")
-                .replace("rgb(", "")
-                .split(",")[:3]
-            ]
-            assert channels == [
-                int(c) for c in rgb(key["change"]).replace("rgb(", "").replace(")", "").split(", ")
-            ], (look, colors)
+            assert colors["fieldGroup"] == "rgba(0, 0, 0, 0)", (look, colors)
+            assert key["change"].lower() in colors["sortStrokes"], (look, key["change"], colors)
 
         # A documented heading-only list scene shows its heading, never "undefined";
         # legacy big/label still takes precedence when both are present.

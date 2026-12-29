@@ -1,37 +1,38 @@
-Create one local editorial contrast diagram for the Xplico README in dark and light variants.
+Create one local visual icon-tile contrast diagram (Option C) for the Xplico README in native light and dark variants.
 
 ## Image Specifications
 
 - Type: Infographic
-- Layout: bento-grid (two editorial panels plus title)
-- Style: editorial-dark-light (matches xplico-hero-dark.png and xplico-hero-light.png)
+- Layout: bento-grid (two equal panels with 2x2 bespoke vector icon tiles)
+- Style: stripe-editorial-native-dark-light (matches xplico-hero-light.png and xplico-hero-dark.png)
 - Aspect Ratio: 16:9 (1920 x 1080)
 - Language: English
-- Renderer: local agent-drawn HTML rendered offline to JPEG with Playwright color_scheme dark and light
+- Renderer: local HTML rendered offline via build_slot4_optC.py (Playwright light/dark) and exported to RGB JPEG (quality 95, 4:4:4)
 
-## Color Palette (editorial)
+## Color Palette (Xplico native light and dark)
 
-- Dark canvas: #0D1117, elevated cards: #161B22, hairline borders: #30363D, crisp ink: #E6EDF3
-- Light canvas: #FFFFFF and #F6F8FB, borders: #D0D7DE, ink: #1F2328
-- Accents: blue #818CF8 / #4F46E5, teal #2DD4BF / #0D9488, amber #F5B942 / #C2410C, green #3FB950 / #1A7F37
+- Light canvas: #FFFFFF, panel: #F6F8FA, hairline: #D8DEE4 / #C3CDD8, ink: #0A2540
+- Dark canvas: #0D1117, panel: #121823, hairline: #212B3D / #2E3A51, ink: #E6EDF3
+- Semantic slab tones: mint (#059669 / #34D399) for Xplico checks, amber (#D97706 / #FBBF24) for You judge
 
-## On-image text (24 words):
+## On-image text (29 words):
 
 - Title: Checked or judged?
 - Panel 1 label: Xplico checks
+- Panel 1 badge: AUTOMATED
 - Panel 1 item: Cited lines
-- Panel 1 item: Exact substrings
-- Panel 1 item: Symbols and edges
-- Panel 1 item: Numeric assertions
+- Panel 1 item: Exact quotes
+- Panel 1 item: Symbols & counts
+- Panel 1 item: OCR & audio
 - Panel 2 label: You judge
+- Panel 2 badge: HUMAN AUDIT
 - Panel 2 item: Prose truth
 - Panel 2 item: Missing context
-- Panel 2 item: Arrow direction
-- Panel 2 item: Narration fit
+- Panel 2 item: Link targets
+- Panel 2 item: Arrows & pacing
 
 ## Layout & Visual Elements
 
-- One HTML source with prefers-color-scheme light and dark variables, rendered headlessly to both variants.
-- Light canvas #FFFFFF with #F6F8FB panels, #D0D7DE hairline borders, and #1F2328 ink; dark canvas #0D1117 with #161B22 panels, #30363D hairline borders, and #E6EDF3 ink.
-- Heavy sans title above two rounded bento panels: a teal-accented checks panel and an amber-accented judgment panel with sparse geometric line art. No mascot, no paper texture.
-- Large bold labels and items sized for 390px mobile width with one icon per item.
+- Adaptive HTML source snapshot stored at docs/media/readme/verification.html with prefers-color-scheme light and dark CSS variables.
+- Heavy sans title above two flat, gradient-free bento panels: mint-accented automated checks on the left, amber-accented human audit on the right.
+- Each panel contains a 2x2 grid of bespoke SVG mini-illustrations paired with short labels sized for 390px mobile legibility.

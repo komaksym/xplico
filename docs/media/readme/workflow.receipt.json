@@ -1,24 +1,24 @@
 {
   "skill": "baoyu-infographic",
-  "style": "editorial-dark-light",
-  "layout": "bento-grid",
+  "style": "stripe-editorial-native-dark-light",
+  "layout": "4-stage-pipeline",
   "aspect_ratio": "16:9",
   "backend": "agent-drawn-html-jpeg (headless Chrome)",
   "source": "docs/media/readme/workflow.html",
-  "renderer": "headless Chrome via Playwright (offline HTML to JPEG, color_scheme light and dark)",
+  "renderer": "headless Chrome via Playwright (build_slot3_workflow.py offline HTML to RGB JPEG quality 95 4:4:4)",
   "prompt_path": "prompts/readme-workflow.md",
-  "prompt_sha256": "a7e7eb15e887076eebc53bc8736756af52e9d18246d1d9edec2f8842324d2d6e",
+  "prompt_sha256": "a1f529bcc59694854b5d3d7b72bd9b14e9428618d17c669f55cc228ec21e5504",
   "image_paths": {
     "dark": "docs/media/readme/workflow-dark.jpg",
     "light": "docs/media/readme/workflow-light.jpg"
   },
   "image_sha256": {
-    "dark": "2c748493f84ed830630e9c8de3e3dc6f88c296b029bac55740a40c4023146a60",
-    "light": "2ea1e4de238bf11c42a72ddd3f13038c8531e2bb4bf90da141be88f2b267c6dc"
+    "dark": "af96e7869d5f4bcf70245f6b2737d470b092a4ffc69a70cad0ffdcc700539ead",
+    "light": "920e5adbc13035f6165e90587d833ec560acc5a578eade645005cb362664cf50"
   },
-  "word_count": 20,
-  "purpose": "Explain the Xplico workflow: capture a pull request, write a cited storyboard, check and render local files, then run an independent audit.",
-  "visual_note": "Viewed the final 1920x1080 dark and light JPEGs: dark canvas #0D1117 with #161B22 panels and light canvas #FFFFFF with #F6F8FB panels, each titled 'How Xplico works' with three panels 'Capture', 'Write storyboard', and 'Check and render', items 'Pull request', 'Cited lines', 'Checked claims', 'Video', 'Page', and 'Infographic', and a full-width 'Independent audit' strip.",
-  "user_approval": "Implemented the PR #58 visual audit fixes: a single adaptive editorial art direction matching xplico-hero-dark.png and xplico-hero-light.png, native dark and light JPEG pairs, and sparse large typography for 390px mobile legibility.",
-  "created_at": "2026-12-23T22:52:55.854622+00:00"
+  "word_count": 176,
+  "purpose": "Explain the 4-stage Xplico pipeline: capture a pull request, write a cited storyboard, check and render local files, then run an independent audit.",
+  "visual_note": "Viewed approved 1920x1080 native light and dark renders exported to RGB JPEG (quality 95, 4:4:4): three top stages (1. Capture, 2. Write storyboard, 3. Check & render) with 2.5D isometric icons linked by map.json and board.json pills above a full-width green-accented 4. Independent audit bar showing the 5 review.json evidence fields and the changes_requested loop.",
+  "user_approval": "User approved Slot 3 native light and dark pipeline diagram pair for promotion to README.",
+  "created_at": "2026-12-29T16:01:35+00:00"
 }

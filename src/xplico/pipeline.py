@@ -22,6 +22,7 @@ from xplico.explainer.evidence import load_beside
 from xplico.explainer.page import render_page as render_explain_page
 from xplico.explainer.review import review
 from xplico.explainer.themes import DEFAULT_LOOK
+from xplico.explainer.themes import look as select_look
 from xplico.explainer.timing import estimate as estimate_seconds
 from xplico.explainer.timing import predict as predict_seconds
 from xplico.explainer.video_guard import VideoGuardReport
@@ -400,8 +401,13 @@ def run_explain(
             if duration > 120:
                 raise ExplainCheckError("Shorten the local review to 120 seconds or less")
             local = info_dir / "local.png"
-            review_html = review_graphic.render_html(info_brief)
-            review_graphic.draw(info_brief, local)
+            poster_theme = "dark" if select_look(look_name).color_scheme == "dark" else "light"
+            if poster_theme == "dark":
+                review_html = review_graphic.render_html(info_brief, theme="dark")
+                review_graphic.draw(info_brief, local, theme="dark")
+            else:
+                review_html = review_graphic.render_html(info_brief)
+                review_graphic.draw(info_brief, local)
             (info_dir / "review.html").write_text(review_html, encoding="utf-8")
             brief_payload = json.loads((info_dir / "brief.json").read_text(encoding="utf-8"))
             poster_failures = poster_guard.validate_review_poster(brief_payload, review_html, local)
