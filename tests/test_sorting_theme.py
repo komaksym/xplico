@@ -338,7 +338,7 @@ def test_system_view_uses_short_labels_and_keeps_interactive_sources(tmp_path: P
         browser.close()
 
 
-def test_dark_look_remains_unchanged_without_sorting_svg_layer(tmp_path: Path) -> None:
+def test_dark_look_renders_system_view_svg_layer_and_tokens(tmp_path: Path) -> None:
     from playwright.sync_api import sync_playwright
 
     from xplico.explainer.check import verify_board
@@ -361,7 +361,7 @@ def test_dark_look_remains_unchanged_without_sorting_svg_layer(tmp_path: Path) -
             })"""
         )
         browser.close()
-    assert counts == {"layers": 0, "tokens": 0}
+    assert counts == {"layers": 1, "tokens": 6}
 
 
 def test_sorting_look_recorded_in_board_json_roundtrip(tmp_path: Path) -> None:

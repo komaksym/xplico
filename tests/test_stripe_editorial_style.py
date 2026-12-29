@@ -442,3 +442,23 @@ def test_sorting_and_dark_looks_keep_their_own_palette(tmp_path: Path) -> None:
     assert "#0E1320" in dark
     assert "<meta name='color-scheme' content='dark'>" in sorting
     assert "<meta name='color-scheme' content='dark'>" in dark
+
+
+def test_dark_look_enables_system_view_with_matching_layer_rules() -> None:
+    dark_css = look("dark").css()
+    assert "--xplico-system-view: 1;" in dark_css
+    for selector in (
+        ".sort-layer",
+        ".grp",
+        ".grp .gt",
+        ".grp .gs",
+        ".pill",
+        ".pill.slot",
+        ".pill.fly",
+        ".garrow",
+        ".galabel",
+        ".gmark, .gnote",
+    ):
+        assert selector in dark_css, f"missing System View rule {selector!r} in dark.css"
+    assert "border-color: transparent;" in dark_css
+    assert "--pill-tone" in dark_css

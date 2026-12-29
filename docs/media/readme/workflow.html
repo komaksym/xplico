@@ -1,263 +1,762 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- Offline adaptive HTML snapshot for Slot 3 (How Xplico works, 4-stage pipeline). Final JPEGs were exported from build_slot3_workflow.py with embedded Plus Jakarta Sans and JetBrains Mono fonts. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How Xplico works: capture a pull request, write a cited storyboard, check and render local review files, then audit</title>
-<!--
-Palette matches the README hero pair:
-## Color Palette (editorial)
-
-- Dark canvas: #0D1117, elevated cards: #161B22, hairline borders: #30363D, crisp ink: #E6EDF3
-- Light canvas: #FFFFFF and #F6F8FB, borders: #D0D7DE, ink: #1F2328
-- Accents: blue #818CF8 / #4F46E5, teal #2DD4BF / #0D9488, amber #F5B942 / #C2410C, green #3FB950 / #1A7F37
--->
+<title>How Xplico works</title>
 <style>
+
+
+        :root {
+color-scheme: light;
+          --canvas: #FFFFFF;
+          --card: #F6F8FA;
+          --well: #FFFFFF;
+          --hairline: #E3E8EE;
+          --hairline-strong: #CBD5E1;
+          --dot: #E3E8EE;
+          --ink: #0A2540;
+          --ink-2: #273951;
+          --ink-mute: #52637A;
+          --arrow: #64748B;
+          --shadow: 0 1px 2px rgba(10, 37, 64, 0.04), 0 16px 32px -22px rgba(10, 37, 64, 0.14);
+          --s1-top: #F5F4FF; --s1-acc: #635BFF; --s1-ink: #3F37C9; --s1-bdr: #C7C3FF;
+          --s2-top: #F0F7FF; --s2-acc: #0284C7; --s2-ink: #0B4F8A; --s2-bdr: #B8DDFB;
+          --s3-top: #FEFCE8; --s3-acc: #D97706; --s3-ink: #92400E; --s3-bdr: #FDE68A;
+          --s4-top: #EFFAF3; --s4-acc: #059669; --s4-ink: #0F6938; --s4-bdr: #B7E4C7;
+  --svg-c1: #635BFF;
+  --svg-c2: #0284C7;
+  --svg-c3: #D97706;
+  --svg-c4: #64748B;
+  --svg-c5: #0A2540;
+  --svg-o6: 0.080;
+  --svg-c7: #C7C3FF;
+  --svg-c8: #E0DEFF;
+  --svg-c9: #F5F4FF;
+  --svg-c10: #D5D2FF;
+  --svg-c11: #E7E5FF;
+  --svg-c12: #FAF9FF;
+  --svg-c13: #94A3B8;
+  --svg-c14: #E11D48;
+  --svg-c15: #059669;
+  --svg-c16: #E1DFFF;
+  --svg-c17: #B8DDFB;
+  --svg-c18: #D6EBFF;
+  --svg-c19: #F0F7FF;
+  --svg-c20: #F7FBFF;
+  --svg-c21: #DDEEFB;
+  --svg-c22: #4D48C6;
+  --svg-c23: #3F37C9;
+  --svg-c24: #5852E4;
+  --svg-c25: #EFFAF3;
+  --svg-c26: #FDE68A;
+  --svg-c27: #FEF3C7;
+  --svg-c28: #FEFCE8;
+  --svg-c29: #FEFDF2;
+  --svg-c30: #B7E4C7;
+  --svg-c31: #D1F2DC;
+  --svg-o32: 0.090;
+  --svg-c33: #D8F0E5;
+}
+@media (prefers-color-scheme: dark) {
   :root {
-    --bg: #FFFFFF;
-    --surface: #F6F8FB;
-    --card: #F6F8FB;
-    --border: #D0D7DE;
-    --ink: #1F2328;
-    --muted: #57606A;
-    --blue: #4F46E5;
-    --teal: #0D9488;
-    --amber: #C2410C;
-    --green: #1A7F37;
-    --shadow: 0 18px 44px -30px rgba(31, 35, 40, .35), 0 1px 2px rgba(31, 35, 40, .08);
+color-scheme: dark;
+      --canvas: #0D1117;
+      --card: #121826;
+      --well: #0B101B;
+      --hairline: #1F2738;
+      --hairline-strong: #2A3348;
+      --dot: #1C2538;
+      --ink: #ECEFF4;
+      --ink-2: #C9D1DE;
+      --ink-mute: #8E99AD;
+      --arrow: #7B88A1;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 18px 36px -24px rgba(0, 0, 0, 0.65);
+      --s1-top: #1E1B3A; --s1-acc: #818CF8; --s1-ink: #C7D2FE; --s1-bdr: rgba(129, 140, 248, 0.42);
+      --s2-top: #0F2438; --s2-acc: #38BDF8; --s2-ink: #BAE6FD; --s2-bdr: rgba(56, 189, 248, 0.42);
+      --s3-top: #2C2112; --s3-acc: #FBBF24; --s3-ink: #FDE68A; --s3-bdr: rgba(251, 191, 36, 0.42);
+      --s4-top: #122B24; --s4-acc: #34D399; --s4-ink: #A7F3D0; --s4-bdr: rgba(52, 211, 153, 0.44);
+    --svg-c1: #818CF8;
+    --svg-c2: #38BDF8;
+    --svg-c3: #FBBF24;
+    --svg-c4: #7B88A1;
+    --svg-c5: #02040A;
+    --svg-o6: 0.420;
+    --svg-c7: #121026;
+    --svg-c8: #181530;
+    --svg-c9: #1E1B3A;
+    --svg-c10: #101023;
+    --svg-c11: #15142B;
+    --svg-c12: #333363;
+    --svg-c13: #475569;
+    --svg-c14: #FB7185;
+    --svg-c15: #34D399;
+    --svg-c16: #363668;
+    --svg-c17: #081624;
+    --svg-c18: #0C1D2E;
+    --svg-c19: #0F2438;
+    --svg-c20: #184561;
+    --svg-c21: #153953;
+    --svg-c22: #636DC0;
+    --svg-c23: #1E1B3A;
+    --svg-c24: #737DDD;
+    --svg-c25: #122B24;
+    --svg-c26: #1B140A;
+    --svg-c27: #241B0E;
+    --svg-c28: #2C2112;
+    --svg-c29: #564116;
+    --svg-c30: #0A1A15;
+    --svg-c31: #0E231D;
+    --svg-o32: 0.440;
+    --svg-c33: #194D3B;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0D1117;
-      --surface: #161B22;
-      --card: #161B22;
-      --border: #30363D;
-      --ink: #E6EDF3;
-      --muted: #8B949E;
-      --blue: #818CF8;
-      --teal: #2DD4BF;
-      --amber: #F5B942;
-      --green: #3FB950;
-      --shadow: 0 24px 54px -30px rgba(0, 0, 0, .78), 0 1px 0 rgba(255, 255, 255, .03);
-    }
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden; }
-  body {
-    background: var(--bg);
-    color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    padding: 44px 44px 44px;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-  }
-  .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 92px;
-    flex: 0 0 auto;
-  }
-  h1 {
-    margin: 0;
-    font-size: 88px;
-    line-height: 1;
-    font-weight: 800;
-    letter-spacing: -2.8px;
-    color: var(--ink);
-  }
-  .dots { display: flex; gap: 14px; align-items: center; }
-  .dots i { display: block; width: 18px; height: 18px; border-radius: 50%; }
-  .dots .b { background: var(--blue); }
-  .dots .t { background: var(--teal); }
-  .dots .a { background: var(--amber); }
-  .panels {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 22px;
-  }
-  .panel {
-    position: relative;
-    background: var(--card);
-    border: 2px solid var(--border);
-    border-radius: 30px;
-    padding: 28px 26px 28px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: var(--shadow);
-  }
-  .panel::before {
-    content: "";
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 7px;
-    background: var(--accent);
-  }
-  .p1 { --accent: var(--blue); --tint: rgba(79, 70, 229, .12); }
-  .p2 { --accent: var(--teal); --tint: rgba(13, 148, 136, .13); }
-  .p3 { --accent: var(--amber); --tint: rgba(194, 65, 12, .12); }
-  @media (prefers-color-scheme: dark) {
-    .p1 { --tint: rgba(129, 140, 248, .16); }
-    .p2 { --tint: rgba(45, 212, 191, .14); }
-    .p3 { --tint: rgba(245, 185, 66, .14); }
-  }
-  h2 {
-    margin: 6px 0 0;
-    font-size: 66px;
-    line-height: 1.04;
-    font-weight: 800;
-    letter-spacing: -1.9px;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-  .art {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 14px 0 10px;
-  }
-  .art svg { width: 100%; height: 100%; max-height: 250px; display: block; }
-  .items { display: flex; flex-direction: column; gap: 18px; }
-  .item { display: flex; align-items: center; gap: 16px; min-width: 0; }
-  .badge {
-    flex: 0 0 auto;
-    width: 48px; height: 48px;
-    border-radius: 14px;
-    background: var(--tint);
-    border: 2px solid var(--accent);
-    display: flex; align-items: center; justify-content: center;
-  }
-  .badge svg { width: 26px; height: 26px; display: block; }
-  .item span {
-    font-size: 66px;
-    line-height: 1.05;
-    font-weight: 700;
-    letter-spacing: -1.5px;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-  .audit {
-    flex: 0 0 auto;
-    height: 112px;
-    background: var(--surface);
-    border: 2px solid var(--border);
-    border-radius: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 22px;
-    box-shadow: var(--shadow);
-  }
-  .audit .mark {
-    width: 56px; height: 56px;
-    border-radius: 50%;
-    background: rgba(26, 127, 55, .14);
-    border: 2px solid var(--green);
-    display: flex; align-items: center; justify-content: center;
-  }
-  @media (prefers-color-scheme: dark) {
-    .audit .mark { background: rgba(63, 185, 80, .15); }
-  }
-  .audit .mark svg { width: 30px; height: 30px; display: block; }
-  .audit span {
-    font-size: 66px;
-    line-height: 1;
-    font-weight: 700;
-    letter-spacing: -1.5px;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-  .ls { stroke-linecap: round; stroke-linejoin: round; }
+}
+
+        
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-variant-ligatures: none;
+}
+.bg-dots {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.flow-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.stage {
+  position: relative;
+  z-index: 2;
+  width: 1920px;
+  height: 1080px;
+  padding: 50px 64px 44px;
+  display: flex;
+  flex-direction: column;
+}
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 122px;
+  margin-bottom: 24px;
+}
+.eyebrow {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 19px;
+  font-weight: 500;
+  color: var(--ink-mute);
+  margin-bottom: 8px;
+  letter-spacing: 0.02em;
+}
+.eyebrow b {
+  color: var(--ink-2);
+  font-weight: 700;
+}
+h1 {
+  font-size: 54px;
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.subtitle {
+  margin-top: 10px;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--ink-2);
+  letter-spacing: -0.01em;
+}
+.legend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1.5px solid var(--hairline-strong);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.dots-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ldot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+}
+.ldot.s1 { background: var(--s1-acc); }
+.ldot.s2 { background: var(--s2-acc); }
+.ldot.s3 { background: var(--s3-acc); }
+.ldot.s4 { background: var(--s4-acc); }
+.sep {
+  width: 1.5px;
+  height: 18px;
+  background: var(--hairline-strong);
+}
+
+/* Main 3-stage horizontal pipeline */
+.pipeline-row {
+  display: grid;
+  grid-template-columns: 504px 140px 504px 140px 504px;
+  height: 590px;
+  align-items: stretch;
+}
+.card {
+  position: relative;
+  background: var(--card);
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 26px 26px 22px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6px;
+}
+.card.s1::before { background: var(--s1-acc); }
+.card.s2::before { background: var(--s2-acc); }
+.card.s3::before { background: var(--s3-acc); }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.kicker {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.card.s1 .kicker { color: var(--s1-ink); }
+.card.s2 .kicker { color: var(--s2-ink); }
+.card.s3 .kicker { color: var(--s3-ink); }
+
+.stage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.card.s1 .stage-pill { background: var(--s1-top); color: var(--s1-ink); border: 1.5px solid var(--s1-bdr); }
+.card.s2 .stage-pill { background: var(--s2-top); color: var(--s2-ink); border: 1.5px solid var(--s2-bdr); }
+.card.s3 .stage-pill { background: var(--s3-top); color: var(--s3-ink); border: 1.5px solid var(--s3-bdr); }
+
+.card h2 {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: var(--ink);
+  margin-bottom: 16px;
+}
+.icon-well {
+  height: 238px;
+  background: var(--well);
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+  overflow: hidden;
+}
+.io-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 18.5px;
+  font-weight: 600;
+  margin-bottom: 16px;
+  white-space: nowrap;
+}
+.card.s1 .io-strip { background: var(--s1-top); color: var(--s1-ink); border: 1.5px solid var(--s1-bdr); }
+.card.s2 .io-strip { background: var(--s2-top); color: var(--s2-ink); border: 1.5px solid var(--s2-bdr); }
+.card.s3 .io-strip { background: var(--s3-top); color: var(--s3-ink); border: 1.5px solid var(--s3-bdr); }
+.io-strip .muted-op { opacity: 0.72; font-weight: 500; }
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  flex: 1;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 20.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  line-height: 1.25;
+}
+.row .r-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.card.s1 .r-ico { background: var(--s1-top); border: 1px solid var(--s1-bdr); }
+.card.s2 .r-ico { background: var(--s2-top); border: 1px solid var(--s2-bdr); }
+.card.s3 .r-ico { background: var(--s3-top); border: 1px solid var(--s3-bdr); }
+
+.row b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.row code {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.card-foot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1.5px solid var(--hairline);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 17.5px;
+  font-weight: 600;
+  color: var(--ink-mute);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.card-foot b {
+  color: var(--ink-2);
+}
+
+/* Connector gutters between Stages 1-2 and 2-3 */
+.connector {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.conn-pill {
+  position: absolute;
+  top: 238px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  z-index: 5;
+}
+.conn-pill.s1 {
+  background: var(--s1-top);
+  color: var(--s1-ink);
+  border: 1.5px solid var(--s1-bdr);
+}
+.conn-pill.s2 {
+  background: var(--s2-top);
+  color: var(--s2-ink);
+  border: 1.5px solid var(--s2-bdr);
+}
+
+/* Gap between pipeline row and Stage 4 audit bar (local left=0 maps to viewport x=64) */
+.vertical-gap {
+  position: relative;
+  height: 76px;
+  display: flex;
+  align-items: center;
+}
+.loop-pill {
+  position: absolute;
+  left: 874px;
+  transform: translateX(-100%);
+  top: 18px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1.5px solid var(--hairline-strong);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink-mute);
+  white-space: nowrap;
+  z-index: 5;
+}
+.out-pill {
+  position: absolute;
+  left: 1516px;
+  transform: translateX(-100%);
+  top: 18px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--s3-top);
+  border: 1.5px solid var(--s3-bdr);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--s3-ink);
+  white-space: nowrap;
+  z-index: 5;
+}
+
+/* Stage 4 full-width independent audit bar */
+.audit-bar {
+  position: relative;
+  height: 174px;
+  background: var(--card);
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 20px 30px 20px 26px;
+  display: grid;
+  grid-template-columns: 162px 432px 1fr 318px;
+  align-items: center;
+  gap: 24px;
+  overflow: hidden;
+}
+.audit-bar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6px;
+  background: var(--s4-acc);
+}
+.audit-icon-box {
+  width: 162px;
+  height: 132px;
+  background: var(--well);
+  border: 1.5px solid var(--hairline-strong);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.audit-title .kicker {
+  color: var(--s4-ink);
+  margin-bottom: 5px;
+}
+.audit-title h2 {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.audit-cmd {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: var(--s4-top);
+  border: 1.5px solid var(--s4-bdr);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--s4-ink);
+}
+.audit-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-left: 1.5px solid var(--hairline);
+  padding-left: 26px;
+}
+.audit-checks-label {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink-mute);
+}
+.ev-grid {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.ev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 11px;
+  background: var(--well);
+  border: 1.5px solid var(--s4-bdr);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ev-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--s4-acc);
+}
+.audit-outcome {
+  border-left: 1.5px solid var(--hairline);
+  padding-left: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+}
+.handoff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--s4-top);
+  border: 1.5px solid var(--s4-bdr);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--s4-ink);
+  white-space: nowrap;
+}
+.outcome-sub {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--ink-mute);
+}
+.outcome-sub b {
+  color: var(--ink-2);
+  font-weight: 700;
+}
 </style>
 </head>
 <body>
-  <div class="header">
-    <h1>How Xplico works</h1>
-    <div class="dots" aria-hidden="true"><i class="b"></i><i class="t"></i><i class="a"></i></div>
-  </div>
-  <div class="panels">
-    <section class="panel p1">
-      <h2>Capture</h2>
-      <div class="art" aria-hidden="true">
-        <svg viewBox="0 0 500 240" fill="none">
-          <rect x="70" y="24" width="292" height="192" rx="22" fill="var(--bg)" stroke="var(--border)" stroke-width="3"/>
-          <rect x="70" y="24" width="292" height="42" rx="21" fill="var(--surface)" stroke="var(--border)" stroke-width="3"/>
-          <circle cx="100" cy="45" r="7" fill="var(--blue)"/>
-          <circle cx="124" cy="45" r="7" fill="var(--teal)"/>
-          <circle cx="148" cy="45" r="7" fill="var(--amber)"/>
-          <path d="M148 102v62M148 136h74v34M148 136h-38v34" stroke="var(--muted)" stroke-width="6" class="ls"/>
-          <circle cx="148" cy="98" r="14" fill="var(--blue)" opacity=".9"/>
-          <circle cx="222" cy="178" r="14" fill="var(--teal)"/>
-          <circle cx="110" cy="178" r="14" fill="var(--amber)"/>
-          <path d="M116 218h206M116 192h58M174 192h70" stroke="var(--border)" stroke-width="6" class="ls" opacity=".8"/>
-          <circle cx="398" cy="166" r="38" fill="var(--surface)" stroke="var(--blue)" stroke-width="6"/>
-          <path d="M425 194l36 36" stroke="var(--blue)" stroke-width="12" class="ls"/>
-          <path d="M384 166l10 10 19-22" stroke="var(--ink)" stroke-width="7" class="ls"/>
-        </svg>
+<svg class="bg-dots" viewBox="0 0 1920 1080" width="1920" height="1080" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.25" fill="var(--dot)"/>
+    </pattern>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#dots)"/>
+</svg>
+
+<!-- Crisp architectural flow arrows anchored to exact card edges -->
+<svg class="flow-overlay" viewBox="0 0 1920 1080" width="1920" height="1080" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <!-- Arrow 1 -> 2 (x: 568 to 708, y: 491) -->
+  <line x1="572" y1="491" x2="698" y2="491" stroke="var(--svg-c1)" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="568" cy="491" r="5.5" fill="var(--svg-c1)" stroke="var(--canvas)" stroke-width="2.5"/>
+  <polygon points="709,491 693,482 693,500" fill="var(--svg-c1)"/>
+
+  <!-- Arrow 2 -> 3 (x: 1212 to 1352, y: 491) -->
+  <line x1="1216" y1="491" x2="1342" y2="491" stroke="var(--svg-c2)" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="1212" cy="491" r="5.5" fill="var(--svg-c2)" stroke="var(--canvas)" stroke-width="2.5"/>
+  <polygon points="1353,491 1337,482 1337,500" fill="var(--svg-c2)"/>
+
+  <!-- Arrow 3 -> 4 (vertical drop from Stage 3 bottom center x=1604, y=786 to Stage 4 top y=862) -->
+  <line x1="1604" y1="790" x2="1604" y2="852" stroke="var(--svg-c3)" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="1604" cy="786" r="5.5" fill="var(--svg-c3)" stroke="var(--canvas)" stroke-width="2.5"/>
+  <polygon points="1604,863 1595,847 1613,847" fill="var(--svg-c3)"/>
+
+  <!-- Dashed revision loop 4 -> 2 (up from Stage 4 top x=960, y=862 to Stage 2 bottom x=960, y=786) -->
+  <line x1="960" y1="860" x2="960" y2="797" stroke="var(--svg-c4)" stroke-width="2.4" stroke-dasharray="6 5" stroke-linecap="round"/>
+  <circle cx="960" cy="862" r="4.8" fill="var(--svg-c4)" stroke="var(--canvas)" stroke-width="2.2"/>
+  <polygon points="960,785 952,799 968,799" fill="var(--svg-c4)"/>
+</svg>
+
+<div class="stage">
+  <header class="header">
+    <div>
+      <div class="eyebrow"><b>XPLICO PIPELINE</b> · local CLI · no account · no uploads · no model key</div>
+      <h1>How Xplico works</h1>
+      <p class="subtitle">Capture once. Your agent writes the storyboard; Xplico checks and renders; an independent reviewer audits before handoff.</p>
+    </div>
+    <div class="legend-pill">
+      <span class="dots-group">
+        <span class="ldot s1"></span>
+        <span class="ldot s2"></span>
+        <span class="ldot s3"></span>
+        <span class="ldot s4"></span>
+      </span>
+      <span class="sep"></span>
+      <span>4 stages · local only</span>
+    </div>
+  </header>
+
+  <main class="pipeline-row">
+    <!-- Stage 1 -->
+    <section class="card s1">
+      <div class="card-head">
+        <span class="kicker">Xplico CLI</span>
+        <span class="stage-pill">ONCE</span>
       </div>
-      <div class="items">
-        <div class="item"><span class="badge"><svg viewBox="0 0 24 24" fill="none"><circle cx="6" cy="6" r="3" fill="var(--accent)"/><circle cx="18" cy="18" r="3" fill="var(--accent)"/><path d="M6 9v4a5 5 0 0 0 5 5h4" stroke="var(--accent)" stroke-width="2.4" class="ls"/></svg></span><span>Pull request</span></div>
+      <h2>1. Capture</h2>
+      <div class="icon-well"><svg viewBox="0 0 440 232" width="440" height="232" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="220.0,39.6 372.4,127.6 220.0,215.6 67.6,127.6" fill="var(--svg-c5)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" style=\"opacity:var(--svg-o6)\"/><polygon points="67.6,117.0 220.0,205.0 220.0,192.3 67.6,104.3" fill="var(--svg-c7)" stroke="var(--svg-c1)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="372.4,117.0 220.0,205.0 220.0,192.3 372.4,104.3" fill="var(--svg-c8)" stroke="var(--svg-c1)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="220.0,16.3 372.4,104.3 220.0,192.3 67.6,104.3" fill="var(--svg-c9)" stroke="var(--svg-c1)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="220.0,24.1 358.7,104.2 220.0,184.2 81.3,104.2" fill="none" stroke="var(--svg-c1)" stroke-width="0.80" stroke-linejoin="round" stroke-linecap="round" opacity="0.350"/><polyline points="253.5,82.7 271.8,93.2 276.4,90.6 285.5,95.9" fill="none" stroke="var(--svg-c1)" stroke-width="2.00" stroke-linejoin="round" stroke-linecap="round"/><polyline points="220.0,102.0 241.3,114.4 236.8,117.0 242.9,120.5" fill="none" stroke="var(--svg-c1)" stroke-width="2.00" stroke-linejoin="round" stroke-linecap="round"/><polyline points="186.5,121.4 200.2,129.3 186.5,137.2 201.7,146.0" fill="none" stroke="var(--svg-c1)" stroke-width="2.00" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="262.7" cy="87.8" rx="4.7" ry="2.7" fill="var(--svg-c9)" stroke="var(--svg-c1)" stroke-width="1.50"/><ellipse cx="230.7" cy="108.0" rx="4.7" ry="2.7" fill="var(--svg-c9)" stroke="var(--svg-c1)" stroke-width="1.50"/><ellipse cx="194.1" cy="125.6" rx="4.7" ry="2.7" fill="var(--svg-c9)" stroke="var(--svg-c1)" stroke-width="1.50"/><polygon points="101.1,92.7 162.8,128.4 162.8,118.8 101.1,83.2" fill="var(--svg-c10)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="278.7,61.5 162.8,128.4 162.8,118.8 278.7,52.0" fill="var(--svg-c11)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="217.0,16.3 278.7,52.0 162.8,118.8 101.1,83.2" fill="var(--svg-c12)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="216.2,23.5 265.7,52.1 253.5,59.1 204.0,30.5" fill="var(--svg-c1)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.880"/><polygon points="194.1,37.1 236.8,61.7 230.2,65.5 187.5,40.9" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.550"/><polygon points="180.4,45.0 215.4,65.3 208.3,69.4 173.2,49.2" fill="var(--svg-c14)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.900"/><polygon points="165.9,53.4 212.7,80.4 205.4,84.6 158.6,57.6" fill="var(--svg-c15)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.920"/><polygon points="151.4,61.7 194.9,86.8 187.7,91.0 144.2,65.9" fill="var(--svg-c15)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.720"/><polygon points="136.9,70.1 175.8,92.5 169.4,96.2 130.5,73.8" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.500"/><polygon points="123.5,77.8 150.2,93.2 144.1,96.8 117.4,81.4" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.380"/><polyline points="289.4,104.2 274.9,112.6" fill="none" stroke="var(--svg-c1)" stroke-width="2.10" stroke-linejoin="round" stroke-linecap="round"/><polygon points="271.8,97.6 305.4,117.0 305.4,101.2 271.8,81.8" fill="var(--svg-c7)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="335.8,99.4 305.4,117.0 305.4,101.2 335.8,83.6" fill="var(--svg-c8)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="302.3,64.2 335.8,83.6 305.4,101.2 271.8,81.8" fill="var(--svg-c12)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="301.5,72.2 321.4,83.6 306.1,92.4 286.3,81.0" fill="var(--svg-c1)" stroke="var(--svg-c1)" stroke-width="1.20" stroke-linejoin="round" stroke-linecap="round" opacity="0.250"/><polygon points="221.5,123.2 261.2,146.0 261.2,116.1 221.5,93.2" fill="var(--svg-c7)" stroke="var(--svg-c1)" stroke-width="1.80" stroke-linejoin="round" stroke-linecap="round"/><polygon points="296.2,125.8 261.2,146.0 261.2,116.1 296.2,95.9" fill="var(--svg-c8)" stroke="var(--svg-c1)" stroke-width="1.80" stroke-linejoin="round" stroke-linecap="round"/><polygon points="256.6,73.0 296.2,95.9 261.2,116.1 221.5,93.2" fill="var(--svg-c16)" stroke="var(--svg-c1)" stroke-width="1.80" stroke-linejoin="round" stroke-linecap="round"/><polygon points="257.3,81.9 280.2,95.1 260.4,106.5 237.5,93.3" fill="var(--svg-c1)" stroke="var(--svg-c1)" stroke-width="1.40" stroke-linejoin="round" stroke-linecap="round" opacity="0.220"/><ellipse cx="258.9" cy="94.0" rx="7.8" ry="4.5" fill="var(--svg-c1)" stroke="var(--svg-c9)" stroke-width="1.20"/><polyline points="241.3,132.0 230.7,138.1" fill="none" stroke="var(--svg-c1)" stroke-width="2.10" stroke-linejoin="round" stroke-linecap="round"/><polygon points="188.0,147.8 218.5,165.4 218.5,150.4 188.0,132.8" fill="var(--svg-c7)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="247.4,148.7 218.5,165.4 218.5,150.4 247.4,133.7" fill="var(--svg-c8)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="217.0,116.1 247.4,133.7 218.5,150.4 188.0,132.8" fill="var(--svg-c12)" stroke="var(--svg-c1)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="216.2,124.1 233.0,133.8 219.2,141.7 202.5,132.0" fill="var(--svg-c15)" stroke="var(--svg-c15)" stroke-width="1.20" stroke-linejoin="round" stroke-linecap="round" opacity="0.350"/><line x1="285.5" y1="95.9" x2="285.5" y2="87.1" stroke="var(--svg-c1)" stroke-width="1.50" stroke-linecap="round"/><line x1="242.9" y1="120.5" x2="242.9" y2="111.7" stroke="var(--svg-c1)" stroke-width="1.50" stroke-linecap="round"/><line x1="201.7" y1="146.0" x2="201.7" y2="137.2" stroke="var(--svg-c1)" stroke-width="1.50" stroke-linecap="round"/></svg></div>
+      <div class="io-strip">
+        <span>Pull request</span>
+        <span class="muted-op">/</span>
+        <span>git diff</span>
+        <span class="muted-op">→</span>
+        <span>map.json</span>
+      </div>
+      <div class="rows">
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="var(--svg-c1)" stroke-width="2" fill="none"/><path d="M8 9h4M10 7v4M8 15h8" stroke="var(--svg-c1)" stroke-width="2" stroke-linecap="round"/></svg></span>
+          <span><b>Files &amp; hunks</b> · pinned commits</span>
+        </div>
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="6" cy="7" r="2.5" stroke="var(--svg-c1)" stroke-width="2" fill="none"/><circle cx="18" cy="7" r="2.5" stroke="var(--svg-c1)" stroke-width="2" fill="none"/><circle cx="12" cy="17.5" r="2.5" stroke="var(--svg-c1)" stroke-width="2" fill="none"/><path d="M8.3 7.8L15.7 7.8M7.3 9.2L10.7 15.3M16.7 9.2L13.3 15.3" stroke="var(--svg-c1)" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+          <span><b>Symbols &amp; call graph</b> · AST map</span>
+        </div>
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M6 3h8l4 4v14H6V3z" stroke="var(--svg-c1)" stroke-width="2" stroke-linejoin="round" fill="none"/><path d="M14 3v4h4M9 12h6M9 16h4" stroke="var(--svg-c1)" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+          <span>Writes <code>map.json</code> locally</span>
+        </div>
+      </div>
+      <div class="card-foot">
+        <span>$ xplico explain --source &lt;PR&gt;</span>
+        <b>capture</b>
       </div>
     </section>
 
-    <section class="panel p2">
-      <h2>Write storyboard</h2>
-      <div class="art" aria-hidden="true">
-        <svg viewBox="0 0 500 240" fill="none">
-          <rect x="96" y="22" width="308" height="196" rx="22" fill="var(--bg)" stroke="var(--border)" stroke-width="3"/>
-          <rect x="126" y="54" width="176" height="14" rx="7" fill="var(--blue)" opacity=".9"/>
-          <rect x="126" y="96" width="248" height="36" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="3"/>
-          <path d="M142 114l9 9 16-18" stroke="var(--teal)" stroke-width="6" class="ls"/>
-          <path d="M186 114h116M186 148h94" stroke="var(--muted)" stroke-width="6" class="ls" opacity=".7"/>
-          <rect x="126" y="150" width="248" height="36" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="3"/>
-          <path d="M142 168l9 9 16-18" stroke="var(--teal)" stroke-width="6" class="ls"/>
-          <path d="M186 168h102" stroke="var(--muted)" stroke-width="6" class="ls" opacity=".7"/>
-          <path d="M404 58l14 28 31 5-22 22 5 31-28-15-28 15 5-31-22-22 31-5z" fill="var(--teal)" opacity=".16"/>
-        </svg>
+    <!-- Connector 1 -> 2 -->
+    <div class="connector">
+      <span class="conn-pill s1">map.json</span>
+    </div>
+
+    <!-- Stage 2 -->
+    <section class="card s2">
+      <div class="card-head">
+        <span class="kicker">Your Agent</span>
+        <span class="stage-pill">STORYBOARD</span>
       </div>
-      <div class="items">
-        <div class="item"><span class="badge"><svg viewBox="0 0 24 24" fill="none"><path d="M5 4h10l4 4v12H5z" stroke="var(--accent)" stroke-width="2.2" class="ls"/><path d="M9 12h6M9 16h4" stroke="var(--accent)" stroke-width="2.2" class="ls"/></svg></span><span>Cited lines</span></div>
-        <div class="item"><span class="badge"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="var(--accent)" stroke-width="2.2"/><path d="M8 12l3 3 5-6" stroke="var(--accent)" stroke-width="2.4" class="ls"/></svg></span><span>Checked claims</span></div>
+      <h2>2. Write storyboard</h2>
+      <div class="icon-well"><svg viewBox="0 0 440 232" width="440" height="232" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="220.0,70.7 345.6,143.2 220.0,215.7 94.4,143.2" fill="var(--svg-c5)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" style=\"opacity:var(--svg-o6)\"/><polygon points="94.4,134.5 220.0,207.0 220.0,196.8 94.4,124.3" fill="var(--svg-c17)" stroke="var(--svg-c2)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="345.6,134.5 220.0,207.0 220.0,196.8 345.6,124.3" fill="var(--svg-c18)" stroke="var(--svg-c2)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="220.0,51.9 345.6,124.3 220.0,196.8 94.4,124.3" fill="var(--svg-c19)" stroke="var(--svg-c2)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="220.0,58.2 334.3,124.2 220.0,190.2 105.7,124.2" fill="none" stroke="var(--svg-c2)" stroke-width="0.80" stroke-linejoin="round" stroke-linecap="round" opacity="0.350"/><line x1="219.4" y1="71.5" x2="219.4" y2="18.9" stroke="var(--svg-c2)" stroke-width="1.20" stroke-linecap="round" opacity="0.520" stroke-dasharray="4 4"/><line x1="309.8" y1="123.7" x2="309.8" y2="71.1" stroke="var(--svg-c2)" stroke-width="1.20" stroke-linecap="round" opacity="0.520" stroke-dasharray="4 4"/><line x1="129.0" y1="123.7" x2="129.0" y2="71.1" stroke="var(--svg-c2)" stroke-width="1.20" stroke-linecap="round" opacity="0.520" stroke-dasharray="4 4"/><polygon points="129.0,117.5 219.4,169.7 219.4,162.8 129.0,110.6" fill="var(--svg-c17)" stroke="var(--svg-c2)" stroke-width="1.40" stroke-linejoin="round" stroke-linecap="round" opacity="0.920"/><polygon points="309.8,117.5 219.4,169.7 219.4,162.8 309.8,110.6" fill="var(--svg-c18)" stroke="var(--svg-c2)" stroke-width="1.40" stroke-linejoin="round" stroke-linecap="round" opacity="0.920"/><polygon points="219.4,58.4 309.8,110.6 219.4,162.8 129.0,110.6" fill="var(--svg-c20)" stroke="var(--svg-c2)" stroke-width="1.40" stroke-linejoin="round" stroke-linecap="round" opacity="0.920"/><polygon points="218.7,66.5 260.2,90.4 253.3,94.4 211.8,70.5" fill="var(--svg-c2)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.450"/><polygon points="129.0,97.2 219.4,149.4 219.4,142.5 129.0,90.3" fill="var(--svg-c17)" stroke="var(--svg-c2)" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"/><polygon points="309.8,97.2 219.4,149.4 219.4,142.5 309.8,90.3" fill="var(--svg-c18)" stroke="var(--svg-c2)" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"/><polygon points="219.4,38.1 309.8,90.3 219.4,142.5 129.0,90.3" fill="var(--svg-c20)" stroke="var(--svg-c2)" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"/><polygon points="218.7,46.2 271.5,76.6 264.6,80.6 211.8,50.2" fill="var(--svg-c2)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.650"/><polygon points="203.0,55.3 239.5,76.3 232.6,80.3 196.1,59.2" fill="var(--svg-c1)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.550"/><polygon points="129.0,76.4 219.4,128.6 219.4,120.8 129.0,68.6" fill="var(--svg-c17)" stroke="var(--svg-c2)" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"/><polygon points="309.8,76.4 219.4,128.6 219.4,120.8 309.8,68.6" fill="var(--svg-c18)" stroke="var(--svg-c2)" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"/><polygon points="219.4,16.4 309.8,68.6 219.4,120.8 129.0,68.6" fill="var(--svg-c21)" stroke="var(--svg-c2)" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"/><polygon points="218.7,25.2 271.5,55.6 263.6,60.2 210.8,29.7" fill="var(--svg-c2)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.950"/><polygon points="201.2,35.3 206.8,38.6 194.3,45.8 188.6,42.6" fill="var(--svg-c1)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round"/><polygon points="209.3,41.5 271.5,77.4 266.8,80.1 204.7,44.2" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.620"/><polygon points="202.7,45.3 246.0,70.3 242.2,72.5 198.9,47.5" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.420"/><polygon points="180.4,47.3 186.1,50.5 173.5,57.8 167.9,54.5" fill="var(--svg-c15)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round"/><polygon points="188.6,53.4 245.1,86.1 240.5,88.8 184.0,56.1" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.620"/><polygon points="182.0,57.3 216.5,77.2 212.7,79.4 178.2,59.5" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.420"/><polygon points="158.5,60.0 198.0,82.8 186.1,89.7 146.5,66.9" fill="var(--svg-c2)" stroke="var(--svg-c2)" stroke-width="1.20" stroke-linejoin="round" stroke-linecap="round" opacity="0.180"/><polygon points="129.0,87.2 156.6,103.1 156.6,96.1 129.0,80.2" fill="var(--svg-c22)" stroke="var(--svg-c23)" stroke-width="1.20" stroke-linejoin="round" stroke-linecap="round"/><polygon points="166.6,97.3 156.6,103.1 156.6,96.1 166.6,90.3" fill="var(--svg-c24)" stroke="var(--svg-c23)" stroke-width="1.20" stroke-linejoin="round" stroke-linecap="round"/><polygon points="139.0,74.4 166.6,90.3 156.6,96.1 129.0,80.2" fill="var(--svg-c1)" stroke="var(--svg-c23)" stroke-width="1.20" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="220.0" cy="101.0" rx="15.6" ry="9.0" fill="var(--svg-c25)" stroke="var(--svg-c15)" stroke-width="1.80"/><polyline points="214.0,98.0 213.7,103.0 230.8,101.6" fill="none" stroke="var(--svg-c15)" stroke-width="2.30" stroke-linejoin="round" stroke-linecap="round"/><line x1="219.4" y1="175.9" x2="219.4" y2="128.6" stroke="var(--svg-c2)" stroke-width="1.20" stroke-linecap="round" opacity="0.520" stroke-dasharray="4 4"/></svg></div>
+      <div class="io-strip">
+        <span>map.json</span>
+        <span class="muted-op">+</span>
+        <span>diff</span>
+        <span class="muted-op">→</span>
+        <span>board.json</span>
+      </div>
+      <div class="rows">
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4V4z" stroke="var(--svg-c2)" stroke-width="2" stroke-linejoin="round" fill="none"/><path d="M9.5 9h5" stroke="var(--svg-c2)" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+          <span>Cited <code>file:line</code> quotes</span>
+        </div>
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="var(--svg-c2)" stroke-width="2" fill="none"/><path d="M8.2 12.2l2.6 2.6 5-5.3" stroke="var(--svg-c2)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>
+          <span><b>Checked claims</b> · exact strings</span>
+        </div>
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z" stroke="var(--svg-c2)" stroke-width="2" stroke-linejoin="round" fill="none"/><path d="M3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5" stroke="var(--svg-c2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>
+          <span><b>Scene beats</b> &amp; review questions</span>
+        </div>
+      </div>
+      <div class="card-foot">
+        <span>xplico-explain skill</span>
+        <b>board.json</b>
       </div>
     </section>
 
-    <section class="panel p3">
-      <h2>Check and render</h2>
-      <div class="art" aria-hidden="true">
-        <svg viewBox="0 0 500 240" fill="none">
-          <rect x="54" y="86" width="224" height="118" rx="20" fill="var(--surface)" stroke="var(--border)" stroke-width="3"/>
-          <rect x="78" y="110" width="176" height="70" rx="12" fill="var(--bg)" stroke="var(--border)" stroke-width="2.5"/>
-          <path d="M154 128l32 18-32 18z" fill="var(--amber)"/>
-          <rect x="232" y="44" width="216" height="132" rx="20" fill="var(--bg)" stroke="var(--border)" stroke-width="3"/>
-          <rect x="256" y="68" width="86" height="14" rx="7" fill="var(--blue)" opacity=".9"/>
-          <rect x="256" y="96" width="164" height="12" rx="6" fill="var(--muted)" opacity=".55"/>
-          <rect x="256" y="120" width="132" height="12" rx="6" fill="var(--muted)" opacity=".55"/>
-          <rect x="256" y="144" width="96" height="12" rx="6" fill="var(--muted)" opacity=".55"/>
-          <rect x="120" y="156" width="220" height="68" rx="18" fill="var(--bg)" stroke="var(--amber)" stroke-width="3"/>
-          <rect x="146" y="194" width="20" height="18" rx="5" fill="var(--amber)"/>
-          <rect x="176" y="180" width="20" height="32" rx="5" fill="var(--amber)" opacity=".72"/>
-          <rect x="206" y="168" width="20" height="44" rx="5" fill="var(--amber)" opacity=".5"/>
-          <circle cx="378" cy="176" r="38" fill="var(--surface)" stroke="var(--teal)" stroke-width="5"/>
-          <path d="M360 176l12 12 24-27" stroke="var(--teal)" stroke-width="8" class="ls"/>
-        </svg>
+    <!-- Connector 2 -> 3 -->
+    <div class="connector">
+      <span class="conn-pill s2">board.json</span>
+    </div>
+
+    <!-- Stage 3 -->
+    <section class="card s3">
+      <div class="card-head">
+        <span class="kicker">Xplico CLI</span>
+        <span class="stage-pill">HARD GATES</span>
       </div>
-      <div class="items">
-        <div class="item"><span class="badge"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="4" stroke="var(--accent)" stroke-width="2.2"/><path d="M10 9l5 3-5 3z" fill="var(--accent)"/></svg></span><span>Video</span></div>
-        <div class="item"><span class="badge"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" stroke="var(--accent)" stroke-width="2.2"/><path d="M4 9h16M8 13h8M8 16h5" stroke="var(--accent)" stroke-width="2.2" class="ls"/></svg></span><span>Page</span></div>
-        <div class="item"><span class="badge"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" stroke="var(--accent)" stroke-width="2.2"/><path d="M8 16v-4M12 16V8M16 16v-6" stroke="var(--accent)" stroke-width="2.4" class="ls"/></svg></span><span>Infographic</span></div>
+      <h2>3. Check &amp; render</h2>
+      <div class="icon-well"><svg viewBox="0 0 440 232" width="440" height="232" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="220.0,39.6 372.4,127.6 220.0,215.6 67.6,127.6" fill="var(--svg-c5)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" style=\"opacity:var(--svg-o6)\"/><polygon points="67.6,117.0 220.0,205.0 220.0,192.3 67.6,104.3" fill="var(--svg-c26)" stroke="var(--svg-c3)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="372.4,117.0 220.0,205.0 220.0,192.3 372.4,104.3" fill="var(--svg-c27)" stroke="var(--svg-c3)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="220.0,16.3 372.4,104.3 220.0,192.3 67.6,104.3" fill="var(--svg-c28)" stroke="var(--svg-c3)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polygon points="220.0,24.1 358.7,104.2 220.0,184.2 81.3,104.2" fill="none" stroke="var(--svg-c3)" stroke-width="0.80" stroke-linejoin="round" stroke-linecap="round" opacity="0.350"/><polyline points="193.3,88.2 207.0,96.1 252.8,69.7 266.5,77.7" fill="none" stroke="var(--svg-c3)" stroke-width="2.10" stroke-linejoin="round" stroke-linecap="round"/><polyline points="193.3,88.2 220.8,104.1" fill="none" stroke="var(--svg-c3)" stroke-width="2.10" stroke-linejoin="round" stroke-linecap="round"/><polyline points="193.3,88.2 207.0,96.1 161.3,122.5 175.0,130.5" fill="none" stroke="var(--svg-c3)" stroke-width="2.10" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="207.0" cy="95.8" rx="5.6" ry="3.2" fill="var(--svg-c28)" stroke="var(--svg-c3)" stroke-width="1.60"/><polygon points="247.4,81.8 309.9,117.9 309.9,106.1 247.4,70.0" fill="var(--svg-c7)" stroke="var(--svg-c1)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/><polygon points="348.0,95.9 309.9,117.9 309.9,106.1 348.0,84.1" fill="var(--svg-c8)" stroke="var(--svg-c1)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/><polygon points="285.5,48.0 348.0,84.1 309.9,106.1 247.4,70.0" fill="var(--svg-c29)" stroke="var(--svg-c1)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/><polygon points="286.0,54.4 336.3,83.5 314.5,96.1 264.2,67.0" fill="var(--svg-c9)" stroke="var(--svg-c1)" stroke-width="1.10" stroke-linejoin="round" stroke-linecap="round"/><polygon points="301.2,68.2 288.4,75.6 308.6,79.8" fill="var(--svg-c1)" stroke="var(--svg-c1)" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/><line x1="260.4" y1="70.8" x2="307.6" y2="98.1" stroke="var(--svg-c13)" stroke-width="1.70" stroke-linecap="round" opacity="0.550"/><line x1="260.4" y1="70.6" x2="284.8" y2="84.7" stroke="var(--svg-c1)" stroke-width="2.20" stroke-linecap="round"/><polygon points="125.5,78.3 162.1,99.4 162.1,74.8 125.5,53.6" fill="var(--svg-c30)" stroke="var(--svg-c15)" stroke-width="1.80" stroke-linejoin="round" stroke-linecap="round"/><polygon points="224.6,63.3 162.1,99.4 162.1,74.8 224.6,38.7" fill="var(--svg-c31)" stroke="var(--svg-c15)" stroke-width="1.80" stroke-linejoin="round" stroke-linecap="round"/><polygon points="188.0,17.6 224.6,38.7 162.1,74.8 125.5,53.6" fill="var(--svg-c25)" stroke="var(--svg-c15)" stroke-width="1.80" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="175.0" cy="45.6" rx="19.8" ry="11.4" fill="var(--svg-c15)" stroke="var(--svg-c15)" stroke-width="1.60" opacity="0.180"/><polyline points="166.7,41.3 166.2,48.1 189.8,46.1" fill="none" stroke="var(--svg-c15)" stroke-width="2.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="197.1,100.3 264.2,139.0 264.2,124.4 197.1,85.7" fill="var(--svg-c17)" stroke="var(--svg-c2)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/><polygon points="305.4,115.2 264.2,139.0 264.2,124.4 305.4,100.6" fill="var(--svg-c18)" stroke="var(--svg-c2)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/><polygon points="238.3,61.9 305.4,100.6 264.2,124.4 197.1,85.7" fill="var(--svg-c29)" stroke="var(--svg-c2)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/><polygon points="238.6,67.9 294.4,100.1 287.1,104.3 231.3,72.1" fill="var(--svg-c2)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.880"/><ellipse cx="240.0" cy="72.6" rx="2.6" ry="1.5" fill="#FFFFFF" stroke="none" stroke-width="1.50" opacity="0.900"/><ellipse cx="246.1" cy="76.1" rx="2.6" ry="1.5" fill="#FFFFFF" stroke="none" stroke-width="1.50" opacity="0.700"/><ellipse cx="252.2" cy="79.6" rx="2.6" ry="1.5" fill="#FFFFFF" stroke="none" stroke-width="1.50" opacity="0.500"/><polygon points="227.2,75.0 251.6,89.1 233.0,99.8 208.6,85.8" fill="var(--svg-c19)" stroke="var(--svg-c2)" stroke-width="1.00" stroke-linejoin="round" stroke-linecap="round"/><polygon points="256.1,91.7 282.0,106.7 275.9,110.2 250.0,95.3" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.550"/><polygon points="246.4,97.4 266.2,108.8 260.1,112.3 240.3,100.9" fill="var(--svg-c13)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.400"/><polygon points="156.0,134.6 218.5,170.7 218.5,158.9 156.0,122.8" fill="var(--svg-c26)" stroke="var(--svg-c3)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/><polygon points="256.6,148.7 218.5,170.7 218.5,158.9 256.6,136.9" fill="var(--svg-c27)" stroke="var(--svg-c3)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/><polygon points="194.1,100.8 256.6,136.9 218.5,158.9 156.0,122.8" fill="var(--svg-c29)" stroke="var(--svg-c3)" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"/><polygon points="194.5,107.2 244.8,136.3 218.0,151.8 167.7,122.7" fill="var(--svg-c28)" stroke="var(--svg-c3)" stroke-width="1.10" stroke-linejoin="round" stroke-linecap="round"/><polygon points="186.5,118.6 194.9,123.4 186.5,128.3 178.1,123.4" fill="var(--svg-c3)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.480"/><polygon points="207.0,123.4 215.4,128.3 200.9,136.6 192.6,131.8" fill="var(--svg-c3)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.720"/><polygon points="226.6,128.9 234.9,133.7 215.4,145.0 207.0,140.1" fill="var(--svg-c3)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" opacity="0.980"/><line x1="266.5" y1="77.7" x2="266.5" y2="70.8" stroke="var(--svg-c1)" stroke-width="1.50" stroke-linecap="round"/><line x1="220.8" y1="104.1" x2="220.8" y2="90.2" stroke="var(--svg-c2)" stroke-width="1.50" stroke-linecap="round"/><line x1="175.0" y1="130.5" x2="175.0" y2="123.6" stroke="var(--svg-c3)" stroke-width="1.50" stroke-linecap="round"/></svg></div>
+      <div class="io-strip">
+        <span>board check</span>
+        <span class="muted-op">·</span>
+        <span>OCR &amp; ink gates</span>
+      </div>
+      <div class="rows">
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" stroke="var(--svg-c1)" stroke-width="2" fill="none"/><path d="M10 9.2l5 2.8-5 2.8V9.2z" fill="var(--svg-c1)"/></svg></span>
+          <span><code>video.mp4</code> · captioned walk</span>
+        </div>
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" stroke="var(--svg-c2)" stroke-width="2" fill="none"/><path d="M3 9h18M9 13h8M9 16.5h5" stroke="var(--svg-c2)" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+          <span><code>page.html</code> · clickable hunks</span>
+        </div>
+        <div class="row">
+          <span class="r-ico"><svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" stroke="var(--svg-c3)" stroke-width="2" fill="none"/><path d="M8 16v-3M12 16v-6M16 16v-8" stroke="var(--svg-c3)" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+          <span><code>infographic.png</code> · gated poster</span>
+        </div>
+      </div>
+      <div class="card-foot">
+        <span>$ xplico explain --map --board</span>
+        <b>3 files</b>
       </div>
     </section>
+  </main>
+
+  <div class="vertical-gap">
+    <span class="loop-pill">↺ if changes_requested</span>
+    <span class="out-pill">outputs + review-request.json</span>
   </div>
-  <div class="audit">
-    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v5c0 4-3 8-7 10-4-2-7-6-7-10V6z" stroke="var(--green)" stroke-width="2.2" class="ls"/><path d="M9 12l2 2 4-5" stroke="var(--green)" stroke-width="2.4" class="ls"/></svg></span>
-    <span>Independent audit</span>
-  </div>
+
+  <!-- Stage 4 full-width bar -->
+  <section class="audit-bar">
+    <div class="audit-icon-box"><svg viewBox="0 0 156 128" width="156" height="128" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><polygon points="78.0,31.9 144.5,70.3 78.0,108.7 11.5,70.3" fill="var(--svg-c5)" stroke="none" stroke-width="1.50" stroke-linejoin="round" stroke-linecap="round" style=\"opacity:var(--svg-o32)\"/><polygon points="11.5,64.5 78.0,102.9 78.0,96.0 11.5,57.6" fill="var(--svg-c30)" stroke="var(--svg-c15)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="144.5,64.5 78.0,102.9 78.0,96.0 144.5,57.6" fill="var(--svg-c31)" stroke="var(--svg-c15)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="78.0,19.2 144.5,57.6 78.0,96.0 11.5,57.6" fill="var(--svg-c25)" stroke="var(--svg-c15)" stroke-width="1.60" stroke-linejoin="round" stroke-linecap="round"/><polygon points="70.1,33.1 48.5,48.4 48.5,37.9 70.1,22.5" fill="var(--svg-c30)" stroke="var(--svg-c15)" stroke-width="1.40" stroke-linejoin="round" stroke-linecap="round"/><polygon points="48.5,48.4 53.1,68.8 53.1,58.3 48.5,37.9" fill="var(--svg-c30)" stroke="var(--svg-c15)" stroke-width="1.40" stroke-linejoin="round" stroke-linecap="round"/><polygon points="53.1,68.8 88.4,71.5 88.4,60.9 53.1,58.3" fill="var(--svg-c31)" stroke="var(--svg-c15)" stroke-width="1.40" stroke-linejoin="round" stroke-linecap="round"/><polygon points="100.9,30.7 115.0,48.4 88.4,60.9 53.1,58.3 48.5,37.9 70.1,22.5" fill="var(--svg-c33)" stroke="var(--svg-c15)" stroke-width="1.70" stroke-linejoin="round" stroke-linecap="round"/><polyline points="66.8,38.0 66.4,47.8 98.8,45.4" fill="none" stroke="var(--svg-c15)" stroke-width="3.00" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="78.0" cy="27.2" rx="2.8" ry="1.6" fill="var(--svg-c15)" stroke="none" stroke-width="1.50" opacity="0.700"/><ellipse cx="130.4" cy="57.4" rx="2.8" ry="1.6" fill="var(--svg-c15)" stroke="none" stroke-width="1.50" opacity="0.700"/><ellipse cx="25.6" cy="57.4" rx="2.8" ry="1.6" fill="var(--svg-c15)" stroke="none" stroke-width="1.50" opacity="0.700"/><ellipse cx="78.0" cy="87.6" rx="2.8" ry="1.6" fill="var(--svg-c15)" stroke="none" stroke-width="1.50" opacity="0.700"/></svg></div>
+    <div class="audit-title">
+      <div class="kicker">Separate reviewer session</div>
+      <h2>4. Independent audit</h2>
+      <span class="audit-cmd">$ xplico audit &lt;OUT_DIR&gt;</span>
+    </div>
+    <div class="audit-checks">
+      <div class="audit-checks-label">Fresh-eyes check on 5 evidence fields (review.json)</div>
+      <div class="ev-grid"><span class="ev-chip"><span class="ev-dot"></span>claims</span><span class="ev-chip"><span class="ev-dot"></span>omissions</span><span class="ev-chip"><span class="ev-dot"></span>links</span><span class="ev-chip"><span class="ev-dot"></span>graphics</span><span class="ev-chip"><span class="ev-dot"></span>motion</span></div>
+    </div>
+    <div class="audit-outcome">
+      <span class="handoff-badge">EXIT 0 · HANDOFF</span>
+      <div class="outcome-sub">status: <b>"passed"</b></div>
+      <div class="outcome-sub" style="white-space: nowrap;">Local only · posts nothing</div>
+    </div>
+  </section>
+</div>
 </body>
 </html>

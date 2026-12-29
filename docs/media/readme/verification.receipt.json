@@ -1,24 +1,24 @@
 {
   "skill": "baoyu-infographic",
-  "style": "editorial-dark-light",
+  "style": "stripe-editorial-native-dark-light",
   "layout": "bento-grid",
   "aspect_ratio": "16:9",
   "backend": "agent-drawn-html-jpeg (headless Chrome)",
   "source": "docs/media/readme/verification.html",
-  "renderer": "headless Chrome via Playwright (offline HTML to JPEG, color_scheme light and dark)",
+  "renderer": "headless Chrome via Playwright (build_slot4_optC.py offline HTML to RGB JPEG quality 95 4:4:4)",
   "prompt_path": "prompts/readme-verification.md",
-  "prompt_sha256": "d87d3d4dabcb33add9914f439b722c91827659839e3c113d6d151367c55c54ee",
+  "prompt_sha256": "69460a0702553481b21c9d2106455a32acddf0848fa8da7f952a516c5008ff34",
   "image_paths": {
     "dark": "docs/media/readme/verification-dark.jpg",
     "light": "docs/media/readme/verification-light.jpg"
   },
   "image_sha256": {
-    "dark": "73d2e4031a77a437402f7337874aad629de356787287d83c1ff32d1e4bdd6cf5",
-    "light": "154025e74704e2882be77571b2c6c671030d9141232e7c1509a68b3e7dc772fe"
+    "dark": "386a080f343d377bc6a28a46edc95beea840cbacb6d167651af6faf637fcbc7f",
+    "light": "becce382340429f2fa35f29df201cb134bf733feb08e45a5270f2504c00b3c77"
   },
-  "word_count": 24,
+  "word_count": 29,
   "purpose": "Show the boundary between what Xplico checks automatically and what a human reviewer must judge.",
-  "visual_note": "Viewed the final 1920x1080 dark and light JPEGs matching the hero editorial palette: title 'Checked or judged?' above teal 'Xplico checks' and amber 'You judge' panels. The checks panel lists 'Cited lines', 'Exact substrings', 'Symbols and edges', and 'Numeric assertions'; the judgment panel lists 'Prose truth', 'Missing context', 'Arrow direction', and 'Narration fit'.",
-  "user_approval": "Implemented the PR #58 visual audit fixes: a single adaptive editorial art direction matching xplico-hero-dark.png and xplico-hero-light.png, native dark and light JPEG pairs, and sparse large typography for 390px mobile legibility.",
-  "created_at": "2026-12-23T22:52:55.854622+00:00"
+  "visual_note": "Viewed approved 1920x1080 Option C native light and dark renders exported to RGB JPEG (quality 95, 4:4:4): title Checked or judged? above mint Xplico checks (AUTOMATED) and amber You judge (HUMAN AUDIT) panels with 2x2 bespoke icon tiles for Cited lines, Exact quotes, Symbols & counts, OCR & audio versus Prose truth, Missing context, Link targets, Arrows & pacing.",
+  "user_approval": "User approved Slot 4 Option C (Visual Icon-Tile Grid) native light and dark pair for promotion to README.",
+  "created_at": "2026-12-29T16:01:35+00:00"
 }

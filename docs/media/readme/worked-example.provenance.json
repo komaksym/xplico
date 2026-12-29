@@ -6,33 +6,69 @@
   "command": "xplico explain --source https://github.com/marshmallow-code/webargs/pull/832 --map map.json --board board.json --infographic local --voice none --out \"$PWD/artifacts/explain\"",
   "voice": "none",
   "check_passed": true,
-  "duration_seconds": 32.07,
-  "capture_note": "Captured from the real local Xplico render of the stored map at head be8461c: page.html scene 2 screenshot at 1440 px, captioned video.mp4 frame at 11.0 seconds, and the local OCR-checked infographic.png, composited in light (#FFFFFF/#F6F8FB) and dark (#0D1117/#161B22) editorial frames without redrawing product UI.",
+  "duration_seconds": 70.24,
+  "capture_note": "Captured from real native light (look=stripe-editorial) and native dark (look=dark with --xplico-system-view: 1) Xplico renders of marshmallow-code/webargs#832 at head be8461c (36 receipts verified, 3 of 3 files): split source-review page.html showing src/webargs/fields.py:85, OCR-passed 2.5D isometric infographic.png, and video.mp4 System View frame at 00:32 / 01:10, composited into 1920x1080 frames and exported to RGB JPEG (quality 95, 4:4:4).",
   "artifacts": {
     "video.mp4": {
-      "sha256": "452535c5703b1590a4e5da88478fa0423ad30f033f1f2326e2107dd784340588",
-      "bytes": 968823,
+      "sha256": "1ee58ee6721507bebb05fb3101a8a1c3ed408566b4e576d6c71d1c553cf0c8b0",
+      "bytes": 2063051,
       "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
     },
     "page.html": {
-      "sha256": "7beca2c9ce5e647a90e3300f25a89ee628b43ffb1e1922eb7eafead4d43265c6",
-      "bytes": 4664135,
+      "sha256": "3dbafe479f35fbecd7a7a8099495ece1d0717981257a3dfb008b0cfb10689439",
+      "bytes": 9785053,
       "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
     },
     "infographic.png": {
-      "sha256": "aaa5f4bc38162e63e47ab553bac80225af3c430c43fcd4c10783a9ab026e3023",
-      "bytes": 132589,
+      "sha256": "58a4734d2d8f5191c0c76ad2e372e1b79fad523dac55a3b3fa023e6df3c852d3",
+      "bytes": 262527,
       "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
     }
   },
-  "renderer": "headless Chrome via Playwright (offline HTML to JPEG, color_scheme light and dark)",
-  "created_at": "2026-12-23T22:52:55.854622+00:00",
+  "artifacts_by_theme": {
+    "light": {
+      "video.mp4": {
+        "sha256": "1ee58ee6721507bebb05fb3101a8a1c3ed408566b4e576d6c71d1c553cf0c8b0",
+        "bytes": 2063051,
+        "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
+      },
+      "page.html": {
+        "sha256": "3dbafe479f35fbecd7a7a8099495ece1d0717981257a3dfb008b0cfb10689439",
+        "bytes": 9785053,
+        "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
+      },
+      "infographic.png": {
+        "sha256": "58a4734d2d8f5191c0c76ad2e372e1b79fad523dac55a3b3fa023e6df3c852d3",
+        "bytes": 262527,
+        "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
+      }
+    },
+    "dark": {
+      "video.mp4": {
+        "sha256": "3b3506f88b88250c7ea85f24c1718a93672377f5aac11ed5b501254073791a64",
+        "bytes": 2208593,
+        "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
+      },
+      "page.html": {
+        "sha256": "1b16b327ccddbf6da426fe064c5721802bf92b532507bf8cfebfae682917fde8",
+        "bytes": 9827832,
+        "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
+      },
+      "infographic.png": {
+        "sha256": "4c7ff110d65f461126d6cbbb5ac27cead1c5750b9fc3960e66e56b5876e57706",
+        "bytes": 293667,
+        "captured_in": "worked-example-dark.jpg and worked-example-light.jpg"
+      }
+    }
+  },
+  "renderer": "headless Chrome via Playwright (build_slot2_webargs.py native light/dark renders to RGB JPEG quality 95 4:4:4)",
+  "created_at": "2026-12-29T16:01:35+00:00",
   "image_paths": {
     "dark": "docs/media/readme/worked-example-dark.jpg",
     "light": "docs/media/readme/worked-example-light.jpg"
   },
   "image_sha256": {
-    "dark": "a8482afdbc8fddcb598722b72917381dbae8be9adb74cabd4c20c7a515ea5d63",
-    "light": "5ae44edead4573234ca3dab550702ec19fbe78112e17790a9789c0f1b465f9f9"
+    "dark": "d6cafe7ae89effd796d371c1ea1c57102814f251b2e842e21dee0fc11dd787b6",
+    "light": "275eaa147271bb1504bd7dfb174fef9f7788b40b9ca15e2b4f58e0569ab497fb"
   }
 }

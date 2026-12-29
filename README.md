@@ -8,7 +8,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/komaksym/xplico/main/docs/images/xplico-hero-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/komaksym/xplico/main/docs/images/xplico-hero-light.png">
-    <img alt="Xplico review bundle for vllm-project/vllm#71659: interactive page, silent captioned video, and one-page infographic" src="https://raw.githubusercontent.com/komaksym/xplico/main/docs/images/xplico-hero-light.png">
+    <img alt="Xplico review bundle for vllm-project/vllm#71659: interactive page, System View video, and 2.5D isometric infographic" src="https://raw.githubusercontent.com/komaksym/xplico/main/docs/images/xplico-hero-light.png">
   </picture>
 </a>
 
@@ -102,7 +102,7 @@ Codex reads the installed xplico-explain instructions from `AGENTS.md`; Claude C
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/worked-example-dark.jpg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/worked-example-light.jpg">
-  <img alt="Real Xplico run for marshmallow-code/webargs#832: clickable page, captioned video frame, and infographic" src="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/worked-example-light.jpg">
+  <img alt="Real Xplico run for marshmallow-code/webargs#832: clickable page, System View video frame, and 2.5D isometric infographic" src="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/worked-example-light.jpg">
 </picture>
 
 Full size: [Light](https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/worked-example-light.jpg) · [Dark](https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/worked-example-dark.jpg)
@@ -121,7 +121,7 @@ Xplico rendered all three from the captured diff.
 <details>
 <summary>Citations, capture command, and provenance</summary>
 
-The checked storyboard quotes `src/webargs/fields.py:85` and the new tests at `tests/test_core.py:1119`, `tests/test_core.py:1133`, and `tests/test_core.py:1139`. Another test sets `empty_value = missing` with `load_default` to fill an empty item. Xplico verified every quote and rendered a 32-second silent captioned video, a clickable page, and a local infographic.
+The checked storyboard quotes `src/webargs/fields.py:85` and the new tests at `tests/test_core.py:1119`, `tests/test_core.py:1133`, and `tests/test_core.py:1139`. Another test sets `empty_value = missing` with `load_default` to fill an empty item. Xplico verified every quote and rendered a 70-second silent captioned video, a clickable page, and a local infographic.
 
 ```sh
 xplico explain --source https://github.com/marshmallow-code/webargs/pull/832 \
@@ -135,7 +135,7 @@ xplico explain --source https://github.com/marshmallow-code/webargs/pull/832 \
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/workflow-dark.jpg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/workflow-light.jpg">
-  <img alt="How Xplico works: capture a pull request, write a cited storyboard, check and render video, page, and infographic, then audit" src="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/workflow-light.jpg">
+  <img alt="How Xplico works: 4-stage local pipeline from capture and cited storyboard through hard-gated rendering to independent audit" src="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/workflow-light.jpg">
 </picture>
 
 Capture once. Your agent writes the storyboard; Xplico checks and renders; an independent reviewer audits before handoff.
@@ -145,7 +145,7 @@ Capture once. Your agent writes the storyboard; Xplico checks and renders; an in
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/verification-dark.jpg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/verification-light.jpg">
-  <img alt="Checked or judged? Xplico checks cited lines, exact substrings, symbols and edges, and numeric assertions; you judge prose truth, missing context, arrow direction, and narration fit" src="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/verification-light.jpg">
+  <img alt="Checked or judged? Xplico checks Cited lines, Exact quotes, Symbols &amp; counts, OCR &amp; audio; you judge Prose truth, Missing context, Link targets, Arrows &amp; pacing" src="https://raw.githubusercontent.com/komaksym/xplico/main/docs/media/readme/verification-light.jpg">
 </picture>
 
 `xplico board check` verifies cited lines, exact substrings, symbols and edges, cues, and numeric assertions; the infographic gate checks OCR text and ink. **Checks do not prove prose is true.** A cited line can support a wrong interpretation, static analysis can miss dynamic calls, or an arrow can point backwards. Judge truth, context, and omissions yourself; a fresh independent reviewer audits before handoff.
