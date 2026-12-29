@@ -152,7 +152,8 @@ def test_readme_documents_current_product_and_access_paths() -> None:
 
 def test_readme_keeps_demo_available_from_latest_release() -> None:
     text = (ROOT / "README.md").read_text()
-    assert text.count(DEMO_URL) == 2
+    assert text.count(DEMO_URL) == 1
+    assert f"[Watch the 12-second demo]({DEMO_URL})" in text
     assert "releases/download/v0.3.1/xplico-demo-12s.mp4" not in text
 
 
