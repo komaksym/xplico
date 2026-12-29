@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from pngcheck import interior_rec709_luma
 from readme_links import RAW, HTMLTargets, require_readme_target
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -187,6 +188,21 @@ def test_readme_has_one_adaptive_hero_linked_to_demo() -> None:
     status = next(line for line in text.splitlines() if line.startswith("**Status:**"))
     assert "model API key" in status
     assert "no account, API key" not in status
+
+
+def test_readme_hero_images_are_sharp_and_native_dark() -> None:
+    sizes: dict[str, tuple[int, int]] = {}
+    luma: dict[str, float] = {}
+    for theme in ("light", "dark"):
+        path = ROOT / "docs" / "images" / f"xplico-hero-{theme}.png"
+        assert path.is_file(), path
+        sizes[theme], luma[theme] = interior_rec709_luma(path)
+    assert sizes["light"] == sizes["dark"]
+    width, height = sizes["light"]
+    assert width >= 2400 and height >= 1200
+    assert luma["light"] >= 200
+    assert luma["dark"] <= 50
+    assert luma["light"] - luma["dark"] >= 160
 
 
 def test_readme_media_targets_are_absolute_and_exist() -> None:
