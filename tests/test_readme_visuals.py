@@ -21,6 +21,12 @@ ROOT = Path(__file__).resolve().parents[1]
 README_PATH = ROOT / "README.md"
 MEDIA = ROOT / "docs" / "media" / "readme"
 DEMO_URL = "https://github.com/komaksym/xplico/releases/latest/download/xplico-demo-12s.mp4"
+PICTURE_PAIRS = (
+    ("docs/images/xplico-hero-light.png", "docs/images/xplico-hero-dark.png"),
+    ("docs/media/readme/worked-example-light.jpg", "docs/media/readme/worked-example-dark.jpg"),
+    ("docs/media/readme/workflow-light.jpg", "docs/media/readme/workflow-dark.jpg"),
+    ("docs/media/readme/verification-light.jpg", "docs/media/readme/verification-dark.jpg"),
+)
 
 PALETTE_HEXES_BY_SLUG = {
     "workflow": ("#FFFFFF", "#0D1117", "#0A2540", "#ECEFF4"),
@@ -43,6 +49,24 @@ EXPECTED_MEDIA = {
 
 def _readme() -> str:
     return README_PATH.read_text(encoding="utf-8")
+
+
+def _assert_clickable_picture_and_full_size(text: str, light_rel: str, dark_rel: str) -> None:
+    light = f"{RAW}{light_rel}"
+    dark = f"{RAW}{dark_rel}"
+    assert re.search(
+        rf'<a href="{re.escape(light)}">\s*'
+        rf"<picture>\s*"
+        rf'<source media="\(prefers-color-scheme: dark\)" srcset="{re.escape(dark)}">\s*'
+        rf'<source media="\(prefers-color-scheme: light\)" srcset="{re.escape(light)}">\s*'
+        rf'<img[^>]+src="{re.escape(light)}">\s*'
+        rf"</picture>\s*"
+        rf"</a>\s*"
+        rf"Full size: \[Light\]\({re.escape(light)}\) · "
+        rf"\[Dark\]\({re.escape(dark)}\)",
+        text,
+        re.S,
+    ), f"{light_rel} needs a clickable adaptive picture and separate full-size Light and Dark links"
 
 
 def _normalized(text: str) -> str:
@@ -166,21 +190,26 @@ def test_readme_has_one_adaptive_hero_linked_to_demo() -> None:
     hero_start = text.index("<picture>")
     hero_end = text.index("</picture>") + len("</picture>")
     hero = text[hero_start:hero_end]
-    assert f'<a href="{DEMO_URL}">' in text[max(0, hero_start - 160) : hero_start]
     dark = f"{RAW}docs/images/xplico-hero-dark.png"
     light = f"{RAW}docs/images/xplico-hero-light.png"
+    assert f'<a href="{light}">' in text[max(0, hero_start - 160) : hero_start]
+    assert f'<a href="{DEMO_URL}">' not in text
     assert f'srcset="{dark}"' in hero
     assert f'srcset="{light}"' in hero
     assert f'src="{light}"' in hero
     assert 'srcset="docs/' not in hero
     assert text.count("<picture>") == 4
+    for light_rel, dark_rel in PICTURE_PAIRS:
+        _assert_clickable_picture_and_full_size(text, light_rel, dark_rel)
     for url in (dark, light):
         local = require_readme_target(url, ROOT)
         assert local is not None and local.is_file(), url
     assert "demo-12s-preview" not in text
     assert not (MEDIA / "demo-12s-preview.jpg").exists()
     assert not (MEDIA / "demo-12s-preview.provenance.json").exists()
-    assert text.count(DEMO_URL) == 2
+    assert text.count(DEMO_URL) == 1
+    caption = next(line for line in text.splitlines() if line.startswith("*Real output"))
+    assert f"[Watch the 12-second demo]({DEMO_URL})" in caption
     between = text[hero_end : text.index("## Install")]
     assert "<img" not in between
     assert "*Real output for" in between
@@ -515,18 +544,7 @@ def test_readme_worked_example_shows_code_and_full_size_link_and_folds_citations
     for url in (light, dark):
         local = require_readme_target(url, ROOT)
         assert local is not None and local.is_file(), url
-    assert re.search(
-        rf"<picture>\s*"
-        rf'<source media="\(prefers-color-scheme: dark\)" srcset="{re.escape(dark)}">\s*'
-        rf'<source media="\(prefers-color-scheme: light\)" srcset="{re.escape(light)}">\s*'
-        rf'<img[^>]+src="{re.escape(light)}">\s*'
-        rf"</picture>\s*"
-        rf"Full size: \[Light\]\({re.escape(light)}\) · "
-        rf"\[Dark\]\({re.escape(dark)}\)",
-        worked_visible,
-        re.S,
-    ), "worked example needs adaptive picture and separate full-size Light and Dark links"
-    assert f'<a href="{light}">' not in worked_visible
+    _assert_clickable_picture_and_full_size(worked_visible, light_rel, dark_rel)
     assert f'<a href="{dark}">' not in worked_visible
     assert "Click to zoom" not in worked_visible
     assert "full size" in worked_visible.lower()
