@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import struct
 import zlib
+from collections.abc import Iterator
 from pathlib import Path
 
 
@@ -13,7 +14,7 @@ def paeth(a: int, b: int, c: int) -> int:
     return b if pb <= pc else c
 
 
-def luminance(path: str) -> list[float]:
+def _png_rows(path: str | Path) -> tuple[int, int, int, Iterator[bytearray]]:
     raw = Path(path).read_bytes()
     assert raw[:8] == b"\x89PNG\r\n\x1a\n"
     pos = 8
@@ -32,35 +33,66 @@ def luminance(path: str) -> list[float]:
     channels = 3 if ctype == 2 else 4
     stride = width * channels
     pixels = zlib.decompress(body)
+
+    def rows() -> Iterator[bytearray]:
+        prev = bytearray(stride)
+        p = 0
+        for _ in range(height):
+            f = pixels[p]
+            p += 1
+            line = bytearray(pixels[p : p + stride])
+            p += stride
+            if f == 1:
+                for i in range(channels, stride):
+                    line[i] = (line[i] + line[i - channels]) & 255
+            elif f == 2:
+                for i in range(stride):
+                    line[i] = (line[i] + prev[i]) & 255
+            elif f == 3:
+                for i in range(stride):
+                    left = line[i - channels] if i >= channels else 0
+                    line[i] = (line[i] + ((left + prev[i]) >> 1)) & 255
+            elif f == 4:
+                for i in range(stride):
+                    left = line[i - channels] if i >= channels else 0
+                    up = prev[i]
+                    upleft = prev[i - channels] if i >= channels else 0
+                    line[i] = (line[i] + paeth(left, up, upleft)) & 255
+            prev = line
+            yield line
+
+    return width, height, channels, rows()
+
+
+def luminance(path: str | Path) -> list[float]:
+    width, _height, channels, rows = _png_rows(path)
     out: list[float] = []
-    prev = bytearray(stride)
-    p = 0
-    for _ in range(height):
-        f = pixels[p]
-        p += 1
-        line = bytearray(pixels[p : p + stride])
-        p += stride
-        if f == 1:
-            for i in range(channels, stride):
-                line[i] = (line[i] + line[i - channels]) & 255
-        elif f == 2:
-            for i in range(stride):
-                line[i] = (line[i] + prev[i]) & 255
-        elif f == 3:
-            for i in range(stride):
-                left = line[i - channels] if i >= channels else 0
-                line[i] = (line[i] + ((left + prev[i]) >> 1)) & 255
-        elif f == 4:
-            for i in range(stride):
-                left = line[i - channels] if i >= channels else 0
-                up = prev[i]
-                upleft = prev[i - channels] if i >= channels else 0
-                line[i] = (line[i] + paeth(left, up, upleft)) & 255
+    for line in rows:
         for x in range(width):
             r, g, b = line[x * channels], line[x * channels + 1], line[x * channels + 2]
             out.append(0.299 * r + 0.587 * g + 0.114 * b)
-        prev = line
     return out
+
+
+def interior_rec709_luma(path: str | Path, inset: float = 0.1) -> tuple[tuple[int, int], float]:
+    """Return image size and mean Rec.709 luma over the central interior crop."""
+    width, height, channels, rows = _png_rows(path)
+    x0, x1 = int(width * inset), width - int(width * inset)
+    y0, y1 = int(height * inset), height - int(height * inset)
+    total = 0.0
+    count = 0
+    for y, line in enumerate(rows):
+        if y < y0:
+            continue
+        if y >= y1:
+            break
+        for x in range(x0, x1):
+            r = line[x * channels]
+            g = line[x * channels + 1]
+            b = line[x * channels + 2]
+            total += 0.2126 * r + 0.7152 * g + 0.0722 * b
+        count += x1 - x0
+    return (width, height), total / count
 
 
 def variance(values: list[float]) -> float:
