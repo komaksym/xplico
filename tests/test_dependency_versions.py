@@ -12,7 +12,7 @@ from packaging.requirements import Requirement
 from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_VERSION = "0.3.2"
+EXPECTED_VERSION = "0.3.3"
 
 # First fixed releases from OSV PyPI advisories for the optional voice dependency graph.
 VOICE_FLOORS = {
@@ -91,11 +91,15 @@ def test_release_version_is_consistent_across_package_and_support_docs() -> None
     )
     release = changelog.split(f"## [{EXPECTED_VERSION}]", 1)[1].split("\n## ", 1)[0]
     references = set(re.findall(r"(?<!\w)#\d+\b", release))
-    assert {"#52", "#53", "#54", "#55", "#56"} <= references
+    assert {"#58", "#59", "#60", "#61", "#62", "#63", "#64", "#65"} <= references
+    assert "## [0.3.2] - 2026-12-23" in changelog
+    previous = changelog.split("## [0.3.2] - 2026-12-23", 1)[1].split("\n## ", 1)[0]
+    assert (
+        "Prepared local package metadata and support docs for version `0.3.2`; "
+        "PyPI publication remains pending."
+    ) in previous
+    assert "[0.3.2]: https://github.com/komaksym/xplico/releases/tag/v0.3.2" in changelog
     assert "## [0.3.1] - 2026-12-21" in changelog
-    previous = changelog.split("## [0.3.1] - 2026-12-21", 1)[1].split("\n## ", 1)[0]
-    assert "Renamed the package and CLI from `explico` to `xplico` (`#50`)." in previous
-    assert "[0.3.1]: https://github.com/komaksym/xplico/releases/tag/v0.3.1" in changelog
     assert "## [0.2.0] - 2026-12-11" in changelog
     assert "## [0.1.0] - 2026-12-09" in changelog
 

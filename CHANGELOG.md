@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-30
+
+### Added
+
+- Added a visual README worked example based on a real public pull request, with adaptive light/dark visuals, full-size linked images, and provenance receipts (`#58`, `#61`, `#62`, `#63`).
+- Added native dark theme support for 2.5D isometric posters, README visuals, and System View layers (`#61`).
+- Added an offline cross-PR artifact style checker and wired video and poster drift guards into rendering and verification (`#59`, `#60`).
+- Added `python -m xplico`, default `--board` local infographics, and `--infographic none` (`#64`).
+
+### Changed
+
+- Rebuilt review posters as 2.5D isometric editorial posters driven by PR stats and cited scene evidence; pages now lead with a split source review workspace with review questions, linked source evidence, changed-file links, and a highlighted diff preview (`#59`, `#60`, `#64`).
+- Scrubbed private paths, stale tracked artifacts, retired PR visuals, and unused scripts; updated retention policy, hygiene tests, and provenance hashes (`#65`).
+- Prepared local package metadata and support docs for version `0.3.3`; PyPI publication remains pending.
+
+### Fixed
+
+- Fixed poster headline truncation, acronym preservation, diagram routing, arrow label clearance, list headings, and group header alignment (`#59`, `#64`).
+- Fixed System View rendering, transition timing, silent-preview gating, and loudness normalization (`#60`).
+
 ## [0.3.2] - 2026-12-23
 
 ### Changed
@@ -69,7 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Kokoro TTS availability check and pipeline reuse (`#8`).
 
-[Unreleased]: https://github.com/komaksym/xplico/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/komaksym/xplico/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/komaksym/xplico/releases/tag/v0.3.3
 [0.3.2]: https://github.com/komaksym/xplico/releases/tag/v0.3.2
 [0.3.1]: https://github.com/komaksym/xplico/releases/tag/v0.3.1
 [0.2.0]: https://github.com/komaksym/xplico/compare/v0.1.0...v0.2.0

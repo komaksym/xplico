@@ -1,6 +1,6 @@
 [project]
 name = "xplico"
-version = "0.3.2"
+version = "0.3.3"
 description = "Turn GitHub pull requests into local explainer videos, clickable pages, and gated infographics"
 readme = "README.md"
 license = "MIT"
