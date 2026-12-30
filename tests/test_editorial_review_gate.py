@@ -47,7 +47,7 @@ def test_agents_rule_row_cites_tests_and_honest_limit() -> None:
     assert len(matching_rows) == 1, "AGENTS.md Rule table must have one editorial review gate row"
     row = matching_rows[0]
     for marker in (
-        "/Users/koval/.codex/hooks/vision_review.py shoot",
+        "vision_review.py shoot",
         "vision_review.py finish",
         "tests/test_dispatch_collection.py",
         "tests/test_editorial_review_gate.py",
@@ -60,7 +60,7 @@ def test_explain_checklist_covers_editorial_criteria() -> None:
     text = EXPLAIN_SKILL.read_text(encoding="utf-8")
     lower = text.lower()
     for marker in (
-        "/Users/koval/.codex/hooks/vision_review.py shoot",
+        "vision_review.py shoot",
         'verdict: "pass"',
         "visual metaphor variety",
         "60 seconds",

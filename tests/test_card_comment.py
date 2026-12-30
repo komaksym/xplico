@@ -1,6 +1,6 @@
 """Stage 5: the PR card (card.png) and the PR comment (comment.md with Mermaid).
 
-Failure modes from docs/mvp/PLAN.md, each one a test here. Written before the
+Failure modes from the retired Stage 5 plan, each one a test here. Written before the
 implementation; they fail until `xplico.presentation.card` and
 `xplico.presentation.comment` exist.
 """

@@ -1,6 +1,6 @@
 """The PR comment: headline, infographic placeholder, a Mermaid flowchart, and brief facts.
 
-Mermaid rules (docs/mvp/PLAN.md Stage 5): nodes are `n1`, `n2`, ... with the
+Mermaid rules: nodes are `n1`, `n2`, ... with the
 short qualname in double quotes. Labels strip backticks, newlines and control
 characters, then escape `#` as `#35;` first, `"` as `#quot;`, `<` as `#lt;`
 and `>` as `#gt;`, cut to 60 characters. Edges are `-->` (added, green),

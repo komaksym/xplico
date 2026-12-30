@@ -1,6 +1,6 @@
 # Xplico product and repository status
 
-Updated 2026-12-23. This file is the current status entry point. Historical plans, logs, evaluations, and scoreboards retain the dates and results in their own files.
+Updated 2026-12-23. This file is the current status entry point. Historical plans, logs, evaluations, and scoreboards were removed from the current tree and remain in Git history.
 
 ## Repository and distribution
 
@@ -24,15 +24,15 @@ The CLI provides `explain`, `board`, `skill`, `audit`, `doctor`, and `listen`. H
 
 The repository check is `bash scripts/verify-release.sh`. It runs the hygiene guard, lint, format, strict types, tests, build, clean-wheel installation, browser checks, and output checks, and saves its proof under `artifacts/release/verify/`. Use the proof from the final commit; ignored receipts from older runs are not current proof.
 
-Historical comprehension results failed their frozen targets and describe an earlier output generation. The evaluation corpus and runs were removed from the working tree in PR #41 and are preserved at the [`archive/eval-v0.2`](https://github.com/komaksym/xplico/tree/archive/eval-v0.2/eval) tag. See [docs/evaluation.md](../evaluation.md) and [docs/launch/READINESS-2026-10-08.md](../launch/READINESS-2026-10-08.md) for the historical record. They do not certify current behavior.
+Historical comprehension results failed their frozen targets and describe an earlier output generation. The evaluation corpus and runs were removed from the working tree in PR #41 and are preserved at the [`archive/eval-v0.2`](https://github.com/komaksym/xplico/tree/archive/eval-v0.2/eval) tag. See [docs/evaluation.md](../evaluation.md) for the historical record. They do not certify current behavior.
 
-The [trustworthy PR explanation milestone record](../launch/TRUSTWORTHY-PR-EXPLANATIONS.md) and [recovered historical evidence](evidence/reconciliation/README.md) retain earlier proof and limits. Human usefulness acceptance and independent product-equivalence checks remain open.
+Earlier proof and limits remain in Git history. Human usefulness acceptance and independent product-equivalence checks remain open.
 
 ## Remaining release work
 
 1. Run the isolated release verification on the final commit and keep its proof path.
 2. Complete human usefulness review and any remaining acceptance checks for the current output generation.
 3. Keep README claims, dependencies, and tests current as the product changes.
-4. Obtain the owner's explicit approval and verified PyPI ownership before any PyPI upload, repository push, or promotional post under D21 in [DECISIONS.md](DECISIONS.md).
+4. Obtain the owner's explicit approval and verified PyPI ownership before any PyPI upload, repository push, or promotional post.
 
 No PyPI upload or promotional post has occurred. Using the [project verification skill](../../.agents/skills/verify/SKILL.md) exercises the current CLI and browser outputs; it does not establish human acceptance.

@@ -54,7 +54,7 @@ Capture exact commands, exit codes, printed warnings, and output files. Retain t
 - Run `scripts/verify_page.py --page <JSON-OUT>/page.html --shots <SHOTS>` to inspect `#priorities`, `#reading`, `groups`, syntax highlighting, and reject unexplained bare-number cards.
 - Run `scripts/app_states.py` separately, first without capture and then with capture: `scripts/app_states.py <OUT>` and `scripts/app_states.py <OUT> --capture`.
 - Run `xplico listen <JSON-OUT>` and require `passed: true`. Treat `"independent_review": "pending"` in the explain JSON as blocking; submit a fresh independent review with distinct author and reviewer (no self-approval) via `xplico audit`, then re-check with `xplico audit <JSON-OUT>`.
-- Before any human-facing video handoff, run `/Users/koval/.codex/hooks/vision_review.py shoot <JSON-OUT>/video.mp4` (`vision_review.py shoot`), inspect the contact sheets, record a `note` on every transition strip and content frame with `vision_review.py note <RECORD> <N> ok "<note>"`, invoke a fresh human-lens editorial reviewer to reject box-and-arrow slop, and close with `vision_review.py finish <RECORD>`.
+- Before any human-facing video handoff, run `$CODEX_HOME/hooks/vision_review.py shoot <JSON-OUT>/video.mp4` (`vision_review.py shoot`), inspect the contact sheets, record a `note` on every transition strip and content frame with `vision_review.py note <RECORD> <N> ok "<note>"`, invoke a fresh human-lens editorial reviewer to reject box-and-arrow slop, and close with `vision_review.py finish <RECORD>`.
 
 ## Cleanup
 
@@ -69,4 +69,4 @@ Retain evidence logs, JSON receipts, and screenshots. Delete only disposable scr
 - `xplico doctor` — printed per-tool status; exits 0 even when Kokoro is missing, so read the lines.
 - `xplico listen` — speech-recognizer check that narration code names are heard; writes `listening.json`.
 - `xplico audit` — submit/check the fresh independent review (`--submit` with `--author`); pending or self-review never passes.
-- `/Users/koval/.codex/hooks/vision_review.py` — `vision_review.py shoot`, `vision_review.py note <RECORD> <N> ok "<note>"`, and `vision_review.py finish <RECORD>` frame contact sheets paired with the human-lens editorial reviewer to catch box-and-arrow slop.
+- `$CODEX_HOME/hooks/vision_review.py` — `vision_review.py shoot`, `vision_review.py note <RECORD> <N> ok "<note>"`, and `vision_review.py finish <RECORD>` frame contact sheets paired with the human-lens editorial reviewer to catch box-and-arrow slop.

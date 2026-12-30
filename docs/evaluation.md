@@ -21,11 +21,8 @@ These results failed the frozen release targets, and C0 requires independent val
 ## Release Gates and Internal Status
 
 - **Product and repository status:** [docs/mvp/STATUS.md](mvp/STATUS.md)
-- **Evaluation requirements (historical):** [docs/mvp/EVAL.md](mvp/EVAL.md)
 - **Human review session (archived):** [eval/human/2026-10-07.md](https://github.com/komaksym/xplico/blob/archive/eval-v0.2/eval/human/2026-10-07.md)
-- **Stage 9 gate checklist:** [docs/mvp/PLAN.md](mvp/PLAN.md#stage-9-human-session-readme-launch-drafts)
 - **System View flight test:** [docs/flight-tests/system-view-swarm-deploy-116/README.md](flight-tests/system-view-swarm-deploy-116/README.md)
-- **Unpublished launch draft:** [docs/launch/TWEET.md](launch/TWEET.md)
 
 ## Release Verification
 
