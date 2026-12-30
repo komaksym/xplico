@@ -219,8 +219,86 @@ _TAIL_TRIM = _MINOR | frozenset(
         "these",
         "those",
         "just",
+        "before",
+        "after",
+        "against",
+        "into",
+        "onto",
+        "without",
+        "through",
+        "under",
+        "over",
+        "between",
+        "during",
     }
 )
+_CLAUSE_PREPS = frozenset(
+    {
+        "for",
+        "of",
+        "with",
+        "from",
+        "in",
+        "on",
+        "at",
+        "to",
+        "before",
+        "after",
+        "against",
+        "into",
+        "onto",
+        "without",
+        "through",
+        "under",
+        "over",
+        "between",
+        "during",
+    }
+)
+_ACRONYMS: dict[str, str] = {
+    term.lower(): term
+    for term in (
+        "MQTT",
+        "HTTP",
+        "HTTPS",
+        "TCP",
+        "UDP",
+        "TLS",
+        "SSL",
+        "SSH",
+        "DNS",
+        "JSON",
+        "YAML",
+        "HTML",
+        "CSS",
+        "SQL",
+        "API",
+        "CLI",
+        "URL",
+        "URI",
+        "PR",
+        "PRs",
+        "CI",
+        "CD",
+        "CPU",
+        "GPU",
+        "IO",
+        "OS",
+        "UTF",
+        "ASCII",
+        "IIFE",
+        "AST",
+        "DOM",
+        "SVG",
+        "PNG",
+        "PDF",
+        "OCR",
+        "TTS",
+        "EOF",
+        "RPC",
+        "JWT",
+    )
+}
 _LEADING_VERBS = frozenset(
     {
         "add",
@@ -653,7 +731,7 @@ _EXTENSIONS = (
     "mk",
 )
 _PATH_RE = re.compile(
-    r"(?:[\w.@-]+/)*[\w.@-]+\.(?:" + "|".join(_EXTENSIONS) + r")(?::\d+(?:-\d+)?)?",
+    r"(?:[\w.@-]+/)*[\w.@-]+\.(?:" + "|".join(_EXTENSIONS) + r")(?![A-Za-z0-9_])(?::\d+(?:-\d+)?)?",
     re.IGNORECASE,
 )
 _LINE_REF_RE = re.compile(r"\b[\w./-]+:\d+(?:-\d+)?\b")
@@ -698,6 +776,8 @@ def _titlecase_token(word: str, *, is_edge: bool) -> str:
     low = word.lower()
     if any(char.isupper() for char in word[1:]) or (word.isupper() and len(word) > 1):
         return word
+    if low in _ACRONYMS:
+        return _ACRONYMS[low]
     if low in _MINOR and not is_edge:
         return low
     if any(char.isdigit() for char in word):
@@ -890,7 +970,7 @@ def _headline(m: dict[str, Any], board: dict[str, Any]) -> str:
     if map_raw.strip() and board_raw.strip():
         map_score = _title_noise_score(map_raw)
         board_score = _title_noise_score(board_raw)
-        raw = board_raw if board_score < map_score else map_raw
+        raw = board_raw if board_score <= map_score else map_raw
     else:
         raw = map_raw.strip() or board_raw.strip()
     text = _clean_headline_raw(raw)
@@ -906,8 +986,7 @@ def _headline(m: dict[str, Any], board: dict[str, Any]) -> str:
                 (
                     words[:idx]
                     for idx, word in enumerate(words)
-                    if 2 <= idx < MAX_HEADLINE_WORDS
-                    and word.lower() in {"for", "of", "with", "from"}
+                    if 2 <= idx < MAX_HEADLINE_WORDS and word.lower() in _CLAUSE_PREPS
                 ),
                 None,
             )
@@ -1003,8 +1082,17 @@ def _scene_parallel_pair(scene: dict[str, Any]) -> tuple[dict[str, Any], dict[st
     return None
 
 
-def _scene_representative(scene: dict[str, Any], *, prefer_entry: bool = False) -> dict[str, Any]:
+def _scene_representative(
+    scene: dict[str, Any],
+    *,
+    prefer_entry: bool = False,
+    exclude: set[int] | None = None,
+) -> dict[str, Any]:
     groups = _groups_of(scene)
+    if exclude:
+        remaining = [g for g in groups if id(g) not in exclude]
+        if remaining:
+            groups = remaining
     good = [g for g in groups if str(g.get("tone", "")).lower() not in _PROBLEM_TONES]
     pool = good or groups
     if prefer_entry:
@@ -1074,10 +1162,12 @@ def _multi_scene_slabs(scenes: list[dict[str, Any]]) -> list[Slab] | None:
     used_labels: set[str] = set()
     used_ids: set[str] = set()
     slabs: list[Slab] = []
+    chosen_group_ids: set[int] = set()
     # When exactly 3 multi-group fix scenes exist, prepend the first scene's entry group
     # so the stack reflects input -> fix flows -> proof instead of skipping the source layer.
     if len(chosen) == 3:
         entry = _groups_of(chosen[0])[0]
+        chosen_group_ids.add(id(entry))
         entry_role = _icon_role_for(
             str(entry.get("title", "")), str(entry.get("sub", "")), default="storage"
         )
@@ -1094,6 +1184,8 @@ def _multi_scene_slabs(scenes: list[dict[str, Any]]) -> list[Slab] | None:
         pair = _scene_parallel_pair(scene)
         if pair is not None:
             left_g, right_g = pair
+            chosen_group_ids.add(id(left_g))
+            chosen_group_ids.add(id(right_g))
             l_role = _icon_role_for(
                 str(left_g.get("title", "")), str(left_g.get("sub", "")), default="compute"
             )
@@ -1118,7 +1210,8 @@ def _multi_scene_slabs(scenes: list[dict[str, Any]]) -> list[Slab] | None:
             sid = _unique_id(_slug(label), used_ids)
             slabs.append(Slab(sid, label, _tone_for_role(role), role, (left_label, right_label)))
             continue
-        group = _scene_representative(scene, prefer_entry=prefer_entry)
+        group = _scene_representative(scene, prefer_entry=prefer_entry, exclude=chosen_group_ids)
+        chosen_group_ids.add(id(group))
         role = _icon_role_for(
             str(group.get("title", "")), str(group.get("sub", "")), default="compute"
         )

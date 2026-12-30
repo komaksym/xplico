@@ -41,6 +41,8 @@ def test_explain_cli_reports_invalid_panels_before_rendering(
                 str(board_path),
                 "--voice",
                 "none",
+                "--infographic",
+                "none",
                 "--out",
                 str(tmp_path / "out"),
             ]

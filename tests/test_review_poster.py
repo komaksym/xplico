@@ -826,3 +826,131 @@ def test_dark_mode_pipeline_renders_dark_local_poster(
     review_html = (res.out_dir / "infographic" / "review.html").read_text(encoding="utf-8")
     assert 'data-theme="dark"' in review_html
     assert res.infographic is not None and res.infographic.is_file()
+
+
+def test_path_re_does_not_strip_method_names_like_z_compile() -> None:
+    assert review_graphic._PATH_RE.findall("Close z.compile codegen gaps") == []
+    assert review_graphic._PATH_RE.findall("foo.c src/foo.c:12 bar.py:10-20") == [
+        "foo.c",
+        "src/foo.c:12",
+        "bar.py:10-20",
+    ]
+    m = _map([_file("src/compile.ts", "code", 4, 0, 10)])
+    m["title"] = "Close z.compile codegen gaps"
+    headline = review_graphic._headline(m, {})
+    assert "Ompile" not in headline
+    assert "ompile" not in headline.lower().split()
+    assert headline == "Close Z Compile Codegen Gaps"
+
+
+def test_headline_tie_breaker_acronyms_and_no_dangling_prepositions() -> None:
+    # cli#15360: tied noise score prefers board_raw over map_raw.
+    cli_map = _map([_file("src/auth.go", "code", 4, 0, 10)])
+    cli_map["title"] = "Protect token refresh against hung requests"
+    assert (
+        review_graphic._headline(cli_map, {"title": "Protect token refresh"})
+        == "Protect Token Refresh"
+    )
+
+    # curl#23007: tied noise score prefers board_raw and keeps MQTT uppercase.
+    curl_map = _map([_file("lib/mqtt.c", "code", 4, 0, 10)])
+    curl_map["title"] = "Fix mqtt disconnect before handshake completes"
+    assert (
+        review_graphic._headline(curl_map, {"title": "Fix mqtt connection reset"})
+        == "Fix MQTT Connection Reset"
+    )
+
+    # ripgrep#3621 and dangling preposition cases never truncate mid-phrase.
+    rg_map = _map([_file("crates/printer/src/path.rs", "code", 4, 0, 10)])
+    rg_map["title"] = "Replace control characters in file names"
+    assert review_graphic._headline(rg_map, {}) == "Replace Control Characters"
+    assert review_graphic._headline(cli_map, {}) == "Protect Token Refresh"
+    assert review_graphic._headline(curl_map, {}) == "Fix MQTT Disconnect"
+
+    # Acronym casing preserves common protocol and tooling tokens even when lowercase/titlecased.
+    expected_acronyms = {
+        "mqtt": "MQTT",
+        "Mqtt": "MQTT",
+        "http": "HTTP",
+        "https": "HTTPS",
+        "tcp": "TCP",
+        "udp": "UDP",
+        "tls": "TLS",
+        "ssl": "SSL",
+        "ssh": "SSH",
+        "dns": "DNS",
+        "json": "JSON",
+        "yaml": "YAML",
+        "html": "HTML",
+        "css": "CSS",
+        "sql": "SQL",
+        "api": "API",
+        "cli": "CLI",
+        "url": "URL",
+        "uri": "URI",
+        "pr": "PR",
+        "prs": "PRs",
+        "ci": "CI",
+        "cd": "CD",
+        "cpu": "CPU",
+        "gpu": "GPU",
+        "io": "IO",
+        "os": "OS",
+        "utf": "UTF",
+        "ascii": "ASCII",
+        "iife": "IIFE",
+        "ast": "AST",
+        "dom": "DOM",
+        "svg": "SVG",
+        "png": "PNG",
+        "pdf": "PDF",
+        "ocr": "OCR",
+        "tts": "TTS",
+        "eof": "EOF",
+        "rpc": "RPC",
+        "jwt": "JWT",
+    }
+    for raw, want in expected_acronyms.items():
+        assert review_graphic._titlecase_token(raw, is_edge=False) == want
+
+
+def test_multi_scene_slabs_excludes_entry_group_from_duplicate_selection() -> None:
+    m = _map([_file("crates/printer/src/path.rs", "code", 10, 2, 12)])
+    m["title"] = "Replace control characters in file names"
+    board = {
+        "scenes": [
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "a0", "tone": "change", "title": "Raw file path", "sub": "input"},
+                    {"id": "a1", "tone": "info", "title": "Escaped output", "sub": "escaped"},
+                    {"id": "a2", "tone": "part", "title": "Terminal sink", "sub": "stdout"},
+                ],
+                "cues": [{"do": "arrow", "from": "a0", "to": "a1"}],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "b0", "tone": "part", "title": "Scan bytes", "sub": "scan"},
+                    {"id": "b1", "tone": "change", "title": "Control filter", "sub": "replace"},
+                    {"id": "b2", "tone": "part", "title": "Buffer write", "sub": "write"},
+                ],
+                "cues": [{"do": "arrow", "from": "b0", "to": "b1"}],
+            },
+            {
+                "type": "groups",
+                "groups": [
+                    {"id": "c0", "tone": "good", "title": "Regression tests", "sub": "tests"},
+                    {"id": "c1", "tone": "part", "title": "Windows paths", "sub": "win"},
+                    {"id": "c2", "tone": "part", "title": "Unix paths", "sub": "unix"},
+                ],
+                "cues": [{"do": "arrow", "from": "c0", "to": "c1"}],
+            },
+        ]
+    }
+    slabs = review_graphic.plan_slabs(m, board)
+    labels = [slab.label for slab in slabs]
+    assert "Raw File Path" in labels
+    assert "Raw File Path Layer" not in labels
+    assert "Escaped Output" in labels
+    assert len(labels) == 4

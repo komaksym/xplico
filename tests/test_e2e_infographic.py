@@ -715,7 +715,7 @@ def test_explain_cli_publishes_grounded_board_without_relations(
         "explain", "--source", "fixture:shop", "--board", str(board), "--map", str(stored_path),
         "--voice", "none", "--out", str(tmp_path / "out"), "--store", str(tmp_path / "store"),
     ]  # fmt: skip
-    assert main(args) == 2
+    assert main([*args, "--infographic", "none"]) == 2
     capsys.readouterr()
     (out,) = (tmp_path / "out").iterdir()
     brief = json.loads((out / "infographic" / "brief.json").read_text())

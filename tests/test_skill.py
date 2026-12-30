@@ -484,4 +484,8 @@ def test_explain_defaults_to_narrated_local_board(monkeypatch: pytest.MonkeyPatc
     assert cli.main([*args, "--voice", "auto", "--infographic", "local"]) == 2
     assert options.get("voice") == "auto"
     assert cli.main([*args, "--voice", "none"]) == 2
+    assert options["local_infographic"] and options.get("voice") == "none"
+    assert cli.main([*args, "--voice", "none", "--infographic", "none"]) == 2
     assert not options["local_infographic"]
+    with pytest.raises(SystemExit, match="cannot be combined"):
+        cli.main([*args, "--voice", "none", "--infographic", "none", "--infographic", "x.png"])

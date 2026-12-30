@@ -462,6 +462,7 @@
     const read = el => {
       const c = getComputedStyle(el), n = v => parseFloat(v) || 0;
       return { font: [c.fontStyle, c.fontWeight, c.fontSize, c.fontFamily].join(' '), ls: n(c.letterSpacing), upper: c.textTransform === 'uppercase',
+        size: n(c.fontSize),
         side: n(c.marginLeft) + n(c.marginRight) + n(c.paddingLeft) + n(c.paddingRight),
         h: el.offsetHeight + n(c.marginTop) + n(c.marginBottom) };
     };
@@ -472,15 +473,16 @@
   const textW = (f, text) => measure(f.upper ? String(text || '').toUpperCase() : text, f.font) + String(text || '').length * f.ls + f.side + 6;
   // The baseline heads (124 with a subtitle, 82 without) stay the floor, so the dark look keeps its layout.
   const groupHead = (s, g, scale = 1) => s.head ? Math.round(s.head * scale) : Math.round(Math.max(g.sub ? 124 : 82, HF ? Math.ceil(HF.gt.h + (g.sub ? HF.gs.h + 28 : 31)) : 0) * scale);
-  const groupH = (s, g, pad = PAD, ih = IH, gap = GAP, scale = 1) => {
+  const groupH = (s, g, pad = PAD, ih = IH, gap = GAP, scale = 1, head = null) => {
     const n = Math.max(1, g.items.filter(it => !it.outside).length);
-    return g.row ? groupHead(s, g, scale) + ih + pad : groupHead(s, g, scale) + n * (ih + gap) - gap + pad;
+    const HEAD = head != null ? head : groupHead(s, g, scale);
+    return g.row ? HEAD + ih + pad : HEAD + n * (ih + gap) - gap + pad;
   };
 
   // Groups without x/y are placed by column (`col`, default 0), stacked and centred, so a board never authors pixels.
   // Arrow labels reserve room in the gap between adjacent columns before the columns are placed.
   // Oversized layouts shrink font size, padding, gaps, and box widths proportionally so nothing ever leaves [80..1840].
-  const autoLayout = (s, labelW) => {
+  const autoLayout = (s, labelW, measureHead = null) => {
     const SAFE_L = 80, MAX_W = 1760;
     const hasHeading = !!(s.heading || s.label);
     const SAFE_TOP = hasHeading ? 228 : 130;
@@ -511,8 +513,9 @@
         g.w = baseW;
         const iwF = g.row ? (g.w - 2 * pad - (inside - 1) * gap) / inside : g.w - 2 * pad;
         g.fw = g.w + (g.row && out ? Math.round(18 * scale) + out * (iwF + gap) - gap : 0);
-        g.fh = groupH(s, g, pad, ih, gap, scale) + (!g.row && out ? Math.round(18 * scale) + out * (ih + gap) - gap : 0);
-        g._pad = pad; g._ih = ih; g._gap = gap; g._head = groupHead(s, g, scale); g._font = monoSize; g._scale = scale;
+        const HEAD = measureHead ? measureHead(s, g, g.w, scale) : groupHead(s, g, scale);
+        g.fh = groupH(s, g, pad, ih, gap, scale, HEAD) + (!g.row && out ? Math.round(18 * scale) + out * (ih + gap) - gap : 0);
+        g._pad = pad; g._ih = ih; g._gap = gap; g._head = HEAD; g._font = monoSize; g._scale = scale;
         (cols[g.col || 0] = cols[g.col || 0] || []).push(g);
       });
       const list = cols.filter(Boolean);
@@ -587,10 +590,17 @@
             g.w = Math.max(120, Math.floor(g.w * wRatio));
             g.fw = Math.max(120, Math.floor(g.fw * wRatio));
             g._font = Math.max(16, Math.floor((g._font || 40) * wRatio));
+            const scale = g._scale || 1;
+            const HEAD = measureHead ? measureHead(s, g, g.w, scale) : groupHead(s, g, scale);
+            const out = g.items.length - g.items.filter(it => !it.outside).length;
+            g._head = HEAD;
+            g.fh = groupH(s, g, g._pad, g._ih, g._gap, scale, HEAD)
+              + (!g.row && out ? Math.round(18 * scale) + out * ((g._ih || IH) + (g._gap || GAP)) - (g._gap || GAP) : 0);
           });
           res.colW[j] = Math.max(...c.map(g => g.fw));
         });
         res.sumW = res.colW.reduce((a, b) => a + b, 0);
+        res.maxH = Math.max(...res.list.map(c => c.reduce((a, g) => a + g.fh, 0) + res.colGapY * (c.length - 1)));
       }
       res.totalW = res.sumW + res.gaps.reduce((a, b) => a + b, 0);
     }
@@ -856,7 +866,7 @@
   function operations(s, root) {
     const svg = S('svg', {width:W, height:H, viewBox:'0 0 1920 1080',
       'stroke-linecap':'round', 'stroke-linejoin':'round'}, root);
-    const jobs = [], points = new Map();
+    const jobs = [], points = new Map(), nodeBoxes = [];
     const arrows = s.cues.filter(c => c.do === 'arrow');
     const headingText = s.heading || s.label || '';
     if (headingText) {
@@ -891,19 +901,41 @@
           jobs.push(t => ring.setAttribute('opacity',prog(t,cue.t,.25)*(1-prog(t,cue.t+.5,.8))));
         }
       }
-      const label = S('text', {y: Math.round(-128 * iconScale), fill:color, 'font-size':44, 'text-anchor':'middle', class:'oplabel'}, layer);
+      const labelY = Math.round(-128 * iconScale);
+      const label = S('text', {y: labelY, fill:color, 'font-size':44, 'text-anchor':'middle', class:'oplabel'}, layer);
       label.textContent = g.title;
-      const len = label.getComputedTextLength();
-      if (len > 520) {
+      const rawLen = label.getComputedTextLength();
+      let labelFs = 44;
+      if (rawLen > 520) {
         const fs = parseFloat(getComputedStyle(label).fontSize) || 44;
-        label.style.fontSize = (fs * 520 / len) + 'px';
+        labelFs = fs * 520 / rawLen;
+        label.style.fontSize = labelFs + 'px';
       }
+      const finalLen = label.getComputedTextLength();
+      nodeBoxes.push({
+        left: x - finalLen / 2 - 10,
+        right: x + finalLen / 2 + 10,
+        top: y + labelY - Math.ceil(labelFs * 1.05),
+        bottom: y + labelY + Math.ceil(labelFs * 0.35),
+      });
+      nodeBoxes.push({
+        left: x - Math.ceil(128 * iconScale),
+        right: x + Math.ceil(128 * iconScale),
+        top: y - Math.ceil(104 * iconScale),
+        bottom: y + Math.ceil(104 * iconScale),
+      });
       jobs.push(t => layer.setAttribute('opacity',prog(t,at,.30)));
       const items = g.items.filter(it => it.line);
       if (window.XPLICO && items.length) {
         const row = D('source-chips', '', root);
         row.style.left = x + 'px';
         row.style.top = (y + Math.round(112 * iconScale)) + 'px';
+        nodeBoxes.push({
+          left: x - 180,
+          right: x + 180,
+          top: y + Math.round(112 * iconScale),
+          bottom: y + Math.round(112 * iconScale) + 44,
+        });
         jobs.push(t => row.style.opacity = prog(t, at, .35));
         items.forEach((it, i) => {
           const base = String(it.line).split(':')[0].split('/').pop() || ('Source ' + (i + 1));
@@ -916,20 +948,20 @@
         });
       }
     }
+    const orbR = 22;
+    const arrowRecords = [];
+    const allCurvePts = [];
     for (const c of arrows) {
       const a=points.get(c.from), b=points.get(c.to), mid=(a.x+b.x)/2;
       const path=S('path', {d:'M'+(a.x+132)+' '+a.y+'C'+mid+' '+a.y+' '+mid+' '+b.y+' '+(b.x-132)+' '+b.y,
         fill:'none', stroke:C.blue, 'stroke-width':4}, svg);
       const length=path.getTotalLength();
-      const label=S('text',{x:mid, y:(a.y+b.y)/2-30, fill:C.text, 'font-size':32, 'text-anchor':'middle', class:'oalabel',
-        stroke:C.bg, 'stroke-width':12, 'paint-order':'stroke'},svg);
-      label.textContent=c.label;
-      const alen = label.getComputedTextLength();
-      if (alen > 300) {
-        const afs = parseFloat(getComputedStyle(label).fontSize) || 32;
-        label.style.fontSize = (afs * 300 / alen) + 'px';
+      const pts = [];
+      for (let i = 0; i <= 80; i++) {
+        const p = path.getPointAtLength(length * i / 80);
+        pts.push({x: p.x, y: p.y});
+        allCurvePts.push({x: p.x, y: p.y});
       }
-      jobs.push(t => label.setAttribute('opacity',prog(t,c.t-.3)));
       const duration=Math.max(1.2,Math.min(2.2,(s.fade[0]-c.t)*.45));
       jobs.push(t => path.setAttribute('opacity',.55*prog(t,c.t-.3)));
       const flowLine = S('path', {class:'sort-flow', d:path.getAttribute('d'), fill:'none',
@@ -951,6 +983,80 @@
           token.setAttribute('opacity',clamp(10*Math.min(u,1-u)));
         });
       }
+      arrowRecords.push({c, a, b, mid, pts});
+    }
+    const opOverlaps = (r1, r2) => Math.max(0, Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left))
+      * Math.max(0, Math.min(r1.bottom, r2.bottom) - Math.max(r1.top, r2.top));
+    const placedBoxes = [];
+    const safeTop = headingText ? 210 : 100;
+    const safeBot = 858;
+    for (const rec of arrowRecords) {
+      const {c, a, b, mid, pts} = rec;
+      const loX = Math.min(a.x, b.x) + 132;
+      const hiX = Math.max(a.x, b.x) - 132;
+      const maxW = Math.max(120, Math.min(260, hiX - loX - 48));
+      const label=S('text',{x:mid, y:(a.y+b.y)/2-42, fill:C.text, 'font-size':32, 'text-anchor':'middle', class:'oalabel',
+        stroke:C.bg, 'stroke-width':12, 'paint-order':'stroke'},svg);
+      label.textContent=c.label;
+      let afs = 32;
+      const alen = label.getComputedTextLength();
+      if (alen > maxW) {
+        afs = (parseFloat(getComputedStyle(label).fontSize) || 32) * maxW / alen;
+        label.style.fontSize = afs + 'px';
+      }
+      const lw = label.getComputedTextLength();
+      const boxFor = (cx, cy) => ({
+        left: cx - lw / 2 - 6,
+        right: cx + lw / 2 + 6,
+        top: cy - afs * 0.92 - 6,
+        bottom: cy + afs * 0.28 + 6,
+      });
+      const score = r => {
+        let penalty = 0;
+        if (r.left < 34) penalty += (34 - r.left) * 1000;
+        if (r.right > W - 34) penalty += (r.right - (W - 34)) * 1000;
+        if (r.top < safeTop) penalty += (safeTop - r.top) * 1000;
+        if (r.bottom > safeBot) penalty += (r.bottom - safeBot) * 1000;
+        for (const n of nodeBoxes) penalty += opOverlaps(r, n) * 4;
+        for (const p of placedBoxes) penalty += opOverlaps(r, p) * 6;
+        for (const pt of allCurvePts) {
+          penalty += opOverlaps(r, {left: pt.x - orbR - 2, right: pt.x + orbR + 2, top: pt.y - orbR - 2, bottom: pt.y + orbR + 2});
+        }
+        return penalty;
+      };
+      const minCx = loX + lw / 2 + 10;
+      const maxCx = hiX - lw / 2 - 10;
+      const clampCx = v => minCx <= maxCx ? Math.max(minCx, Math.min(maxCx, v)) : mid;
+      const candidates = [];
+      for (const shift of [0, -28, 28, -56, 56]) {
+        const cx = clampCx(mid + shift);
+        const span = pts.filter(p => p.x >= cx - lw / 2 - orbR - 4 && p.x <= cx + lw / 2 + orbR + 4);
+        const cMinY = span.length ? Math.min(...span.map(p => p.y)) : (a.y + b.y) / 2;
+        const cMaxY = span.length ? Math.max(...span.map(p => p.y)) : (a.y + b.y) / 2;
+        const aboveBase = cMinY - orbR - 10 - (afs * 0.28 + 6);
+        const belowBase = cMaxY + orbR + 10 + (afs * 0.92 + 6);
+        for (const dy of [0, 26, 52, 78]) {
+          candidates.push([cx, aboveBase - dy]);
+          candidates.push([cx, belowBase + dy]);
+        }
+      }
+      let best = [clampCx(mid), (a.y + b.y) / 2 - orbR - 18];
+      let bestRect = boxFor(best[0], best[1]);
+      let bestScore = Infinity;
+      for (const [cx, cy] of candidates) {
+        const r = boxFor(cx, cy);
+        const sc = score(r);
+        if (sc < bestScore - 0.01) {
+          best = [cx, cy];
+          bestRect = r;
+          bestScore = sc;
+          if (sc === 0) break;
+        }
+      }
+      label.setAttribute('x', best[0].toFixed(1));
+      label.setAttribute('y', best[1].toFixed(1));
+      placedBoxes.push(bestRect);
+      jobs.push(t => label.setAttribute('opacity',prog(t,c.t-.3)));
     }
     return t => jobs.forEach(job => job(t));
   }
@@ -964,7 +1070,39 @@
     const probe = D('galabel', '', root);
     Object.assign(probe.style, { visibility: 'hidden', opacity: '0', left: '0px', top: '0px', transform: 'none' });
     const labelW = html => { probe.innerHTML = html; return probe.offsetWidth; };
-    if (s.groups.some(g => g.x == null)) autoLayout(s, labelW);
+    const headProbe = D('grp', '<div class="gt"></div><div class="gs"></div>', root);
+    Object.assign(headProbe.style, { visibility: 'hidden', opacity: '0', left: '-10000px', top: '0px', pointerEvents: 'none' });
+    const headGt = headProbe.querySelector('.gt'), headGs = headProbe.querySelector('.gs');
+    const measureHead = (s, g, w, scale = 1) => {
+      if (s.head) return Math.round(s.head * scale);
+      headProbe.style.width = Math.max(0, w) + 'px';
+      headGt.textContent = g.title;
+      const hasSub = !!g.sub;
+      headGs.style.display = hasSub ? '' : 'none';
+      if (hasSub) headGs.innerHTML = fmt(g.sub);
+      if (scale && scale < 0.99) {
+        const hs = Math.max(0.72, scale);
+        headGt.style.fontSize = Math.round(HF.gt.size * hs) + 'px';
+        headGs.style.fontSize = Math.round(HF.gs.size * hs) + 'px';
+      } else {
+        headGt.style.fontSize = '';
+        headGs.style.fontSize = '';
+      }
+      const top = headProbe.getBoundingClientRect().top;
+      const gtBottom = headGt.getBoundingClientRect().bottom - top;
+      const subBottom = hasSub ? headGs.getBoundingClientRect().bottom - top : gtBottom;
+      // The divider sits 12px above the first pill. Keep 8px below the text and 12px below the divider.
+      return Math.max(groupHead(s, g, scale), Math.ceil(Math.max(gtBottom, subBottom) + 20));
+    };
+    const applyHeadFonts = (g, el) => {
+      if (g._scale && g._scale < 0.99) {
+        const hs = Math.max(0.72, g._scale);
+        const gt = el.querySelector('.gt'), gs = el.querySelector('.gs');
+        if (gt) gt.style.fontSize = Math.round(HF.gt.size * hs) + 'px';
+        if (gs) gs.style.fontSize = Math.round(HF.gs.size * hs) + 'px';
+      }
+    };
+    if (s.groups.some(g => g.x == null)) autoLayout(s, labelW, measureHead);
     probe.remove();
     const sortSvg = isSystemView ? S('svg', { class: 'sort-layer', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root) : null;
     const sortGlowId = sortSvg ? ensureSortGlow(sortSvg, `sortGlow${s.i}`) : null;
@@ -975,10 +1113,10 @@
       const ih = g._ih != null ? g._ih : IH;
       const gap = g._gap != null ? g._gap : GAP;
       const font = g._font != null ? g._font : 40;
-      const HEAD = g._head != null ? g._head : groupHead(s, g);
+      const HEAD = g._head != null ? g._head : measureHead(s, g, g.w, g._scale || 1);
       const inside = Math.max(1, g.items.filter(it => !it.outside).length);
       const iw = g.row ? (g.w - 2 * pad - (inside - 1) * gap) / inside : g.w - 2 * pad;
-      const h = groupH(s, g, pad, ih, gap, g._scale || 1);
+      const h = groupH(s, g, pad, ih, gap, g._scale || 1, HEAD);
       const shape = isSystemView ? sortShapeOf(g, sortTopo) : null;
       const baseColor = shape === 'bin' ? C.gold : C.blue;
       const sortNode = sortSvg ? buildSortGroup(sortSvg, g.x, g.y, g.w, h, HEAD, shape, baseColor, sortGlowId) : null;
@@ -986,12 +1124,7 @@
       el.dataset.id = g.id;
       if (shape) el.dataset.sortingShape = shape;
       Object.assign(el.style, { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: h + 'px' });
-      if (g._scale && g._scale < 0.99) {
-        const gt = el.querySelector('.gt'), gs = el.querySelector('.gs');
-        const hs = Math.max(0.72, g._scale);
-        if (gt) gt.style.fontSize = Math.round(24 * hs) + 'px';
-        if (gs) gs.style.fontSize = Math.round(31 * hs) + 'px';
-      }
+      applyHeadFonts(g, el);
       const G = groups[g.id] = { id: g.id, el, x: g.x, y: g.y, w: g.w, h, show: Infinity, tone: g.tone ? [{ t: -Infinity, v: g.tone }] : [], flash: [], sortNode, sortStagger: idx * 0.14, dimFactor: 1, items: [] };
       let k = 0, o = 0;
       g.items.forEach(it => {
@@ -1009,6 +1142,7 @@
         G.items.push(I);
       });
     });
+    headProbe.remove();
 
     const box = id => groups[id] || items[id];
     const groupOf = id => groups[id] ? id : (items[id] ? items[id].G.id : null);
@@ -1065,13 +1199,74 @@
           [x1, y1] = edge(A, mA, mB);
           [x2, y2] = edge(B, mB, mA);
         }
-        const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len, HL = 24, HW = 13;
+        const len0 = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const gA = groups[groupOf(c.from)] || null, gB = groups[groupOf(c.to)] || null;
+        let detour = null;
+        if (horizontal) {
+          const spanLeft = Math.min(A.x + A.w, B.x + B.w);
+          const spanRight = Math.max(A.x, B.x);
+          const lineTop = Math.min(y1, y2) - 18;
+          const lineBot = Math.max(y1, y2) + 18;
+          const blockers = Object.values(groups).filter(G => {
+            if (G === gA || G === gB || G === A || G === B) return false;
+            return G.x < spanRight && G.x + G.w > spanLeft
+              && G.y < lineBot && G.y + G.h > lineTop;
+          });
+          if (blockers.length) {
+            const minTop = Math.min(...blockers.map(G => G.y));
+            const maxBot = Math.max(...blockers.map(G => G.y + G.h));
+            const clearance = 44;
+            const buildDetour = dir => {
+              const dx1 = mA[0], dx2 = mB[0];
+              const dy1 = dir > 0 ? A.y + A.h + 6 : A.y - 6;
+              const dy2 = dir > 0 ? B.y + B.h + 6 : B.y - 6;
+              const targetY = dir > 0 ? maxBot + clearance : minTop - clearance;
+              let ctrlY = (targetY - 0.125 * (dy1 + dy2)) / 0.75;
+              const bez = (p0, p1, p2, p3, u) => {
+                const m = 1 - u;
+                return m * m * m * p0 + 3 * m * m * u * p1 + 3 * m * u * u * p2 + u * u * u * p3;
+              };
+              for (let iter = 0; iter < 20; iter++) {
+                let clipped = false;
+                for (let k = 0; k <= 40; k++) {
+                  const u = k / 40;
+                  const bx = bez(dx1, dx1, dx2, dx2, u);
+                  const by = bez(dy1, ctrlY, ctrlY, dy2, u);
+                  if (blockers.some(G => bx > G.x - 8 && bx < G.x + G.w + 8
+                    && (dir > 0 ? by < G.y + G.h + 24 : by > G.y - 24))) {
+                    clipped = true;
+                    break;
+                  }
+                }
+                if (!clipped) break;
+                ctrlY += dir * 24;
+              }
+              const apexY = bez(dy1, ctrlY, ctrlY, dy2, 0.5);
+              return {
+                x1: dx1, y1: dy1, x2: dx2, y2: dy2, dir, apexX: (dx1 + dx2) / 2, apexY,
+                dStr: `M${dx1.toFixed(1)},${dy1.toFixed(1)} C${dx1.toFixed(1)},${ctrlY.toFixed(1)} ${dx2.toFixed(1)},${ctrlY.toFixed(1)} ${dx2.toFixed(1)},${dy2.toFixed(1)}`,
+              };
+            };
+            const below = buildDetour(1);
+            const above = buildDetour(-1);
+            const maxBelow = 840, minAbove = 120;
+            if (below.apexY <= maxBelow) detour = below;
+            else if (above.apexY >= minAbove) detour = above;
+            else detour = below.apexY - maxBelow <= minAbove - above.apexY ? below : above;
+            x1 = detour.x1; y1 = detour.y1; x2 = detour.x2; y2 = detour.y2;
+          }
+        }
+        const len = detour ? (Math.hypot(x2 - x1, y2 - y1) || 1) : len0;
+        const ux = (x2 - x1) / len, uy = (y2 - y1) / len, HL = 24, HW = 13;
         const cx = (x1 + x2) / 2;
-        const dStr = horizontal
-          ? `M${x1.toFixed(1)},${y1.toFixed(1)} C${cx.toFixed(1)},${y1.toFixed(1)} ${cx.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
-          : `M${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)}`;
+        const dStr = detour
+          ? detour.dStr
+          : horizontal
+            ? `M${x1.toFixed(1)},${y1.toFixed(1)} C${cx.toFixed(1)},${y1.toFixed(1)} ${cx.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
+            : `M${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)}`;
         const svg = S('svg', { class: 'garrow', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
         Object.assign(svg.dataset, { from: c.from, to: c.to, x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1) });
+        if (detour) svg.dataset.detour = detour.dir > 0 ? 'below' : 'above';
         const shaft = S('path', { class: 'shaft', d: dStr, fill: 'none', stroke: color, 'stroke-width': isSystemView ? 3 : 5, 'stroke-linecap': 'round' }, svg);
         const pathLen = shaft.getTotalLength() || len;
         const shaftMax = Math.max(0, pathLen - HL * 0.65);
@@ -1089,7 +1284,8 @@
           label.style.color = color; label.style.borderColor = color;
         }
         arrows.push({ svg, shaft, pathLen, shaftMax, flow, head, tokens, portRing, label, x1, y1, x2, y2, ux, uy,
-          A, B, GA: groups[groupOf(c.from)] || null, GB: groups[groupOf(c.to)] || null,
+          detourDir: detour ? detour.dir : 0, apexX: detour ? detour.apexX : null, apexY: detour ? detour.apexY : null,
+          A, B, GA: gA, GB: gB,
           t: c.t, until: c.until != null ? c.until : Infinity });
         addFocus(c.t, [c.from, c.to]);
       } else if (c.do === 'mark') {
@@ -1167,7 +1363,18 @@
         const rightG = ga && gb ? (ga.x <= gb.x ? gb : ga) : null;
         const tryCandidate = (x, y) => Number.isFinite(x) && Number.isFinite(y) && tryAt(label, x, y, w, h);
         let placed = false;
-        if (horizontal && leftG && rightG && leftG !== rightG && leftG.x < rightG.x) {
+        if (R.detourDir) {
+          const gap = 16;
+          const near = R.detourDir > 0 ? R.apexY + gap : R.apexY - gap - h;
+          const far = R.detourDir > 0 ? R.apexY - gap - h : R.apexY + gap;
+          const ax = Math.max(FRAME.left, Math.min(FRAME.right - w, R.apexX - w / 2));
+          placed = tryCandidate(ax, near) || tryCandidate(ax, far);
+          for (const shift of [-w * 0.6, w * 0.6, -w * 1.2, w * 1.2]) {
+            if (placed) break;
+            placed = tryCandidate(ax + shift, near) || tryCandidate(ax + shift, far);
+          }
+        }
+        if (!placed && !R.detourDir && horizontal && leftG && rightG && leftG !== rightG && leftG.x < rightG.x) {
           const lo = leftG.x + leftG.w + groupPad(leftG);
           const hi = rightG.x - groupPad(rightG);
           const cx = hi - lo >= w
@@ -1735,6 +1942,14 @@
   // whole board (the video); a scene number draws one scene, which the doc
   // freezes with seek(scene.end - 0.5). The stage scales to its container
   // with CSS transform: scale(var(--k)).
+  const CODE_IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+  const CODE_SIG_RE = /\(\)|::|\.|->|=>/;
+  const CODE_DECL_RE = /^(?:fn|def|func|struct|class)\s+/;
+  const looksLikeCode = text => {
+    const t = String(text || '').trim();
+    return CODE_SIG_RE.test(t) || CODE_DECL_RE.test(t) || (t.includes('_') && CODE_IDENT_RE.test(t));
+  };
+
   function mount(root, board, sceneIndex) {
     const B = board;
     const stage = D('estage', null, root);
@@ -1750,7 +1965,7 @@
       .map(({s, idx}) => {
         const r = D('scene', null, stage);
         if (shortLabels && s.type === 'list' && !s.code) {
-          s = {...s, items:s.items.map(it => ({...it, text:it.short || it.text.replace(/^test_/, '').replaceAll('_',' ')}))};
+          s = {...s, items:s.items.map(it => ({...it, text:it.short || (looksLikeCode(it.text) ? it.text : it.text.replace(/^test_/, '').replaceAll('_',' '))}))};
         }
         const compact = system && (authored(s) || shortScene(s));
         const maker = compact ? (authored(s) ? diagram : operations) : MAKERS[s.type];
