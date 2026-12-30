@@ -177,6 +177,7 @@
    "type": "diff",
    "file": "src/linkedin_mdp_mcp/invitation_shortlist.py",
    "label": "The change, line for line",
+   "review_question": "Do invalid timestamps stay unknown?",
    "lines": [
     {
      "ref": "453",

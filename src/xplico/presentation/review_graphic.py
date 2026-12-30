@@ -1974,17 +1974,12 @@ def _scene_evidence(
     kinds: dict[str, str],
     stop: Stop | None,
 ) -> tuple[str, int] | None:
-    refs = _scene_refs(scene)
+    refs = [ref for ref in _scene_refs(scene) if kinds.get(ref[0]) != "test"]
     if stop is not None and stop.path not in {path for path, _ in refs}:
         return (stop.path, stop.line)
     changed_refs = [ref for ref in refs if ref in changed]
-    candidates = (
-        changed_refs
-        if scene.get("type") == "list"
-        else [ref for ref in changed_refs if kinds.get(ref[0]) != "test"] or changed_refs
-    )
-    if candidates:
-        return candidates[0]
+    if changed_refs:
+        return changed_refs[0]
     if stop is not None:
         return (stop.path, stop.line)
     return None
@@ -2022,7 +2017,7 @@ def brief(m: dict[str, Any], board: dict[str, Any], review: Review) -> Infograph
         scenes = []
     stops = {stop.scene: stop for stop in review.stops}
     for index, scene in enumerate(scenes):
-        if not isinstance(scene, dict) or "review_question" not in scene:
+        if not isinstance(scene, dict):
             continue
         stop = stops.get(index)
         evidence = _scene_evidence(scene, changed, kinds, stop)
