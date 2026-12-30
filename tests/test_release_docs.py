@@ -430,8 +430,8 @@ def test_templates_and_status_docs_match_current_cli() -> None:
     assert "MIT licensed" in status
     assert "lists an unverified `xplico` 0.1.0 distribution" in status
     assert "No `xplico` release exists" not in status
-    assert "Version `0.3.2`" in status
-    assert "Updated 2026-12-23." in status
+    assert "Version `0.3.3`" in status
+    assert "Updated 2026-12-30." in status
     assert "../../eval/" not in status
     assert "../../../eval/" not in status
     assert "DeepSeek V4.1 Flash" in status
@@ -447,8 +447,8 @@ def test_templates_and_status_docs_match_current_cli() -> None:
 
 def test_verify_skill_reports_current_package_version() -> None:
     text = (ROOT / ".agents/skills/verify/SKILL.md").read_text()
-    assert "(currently `xplico 0.3.2`)" in text
-    assert "(currently `xplico 0.3.1`)" not in text
+    assert "(currently `xplico 0.3.3`)" in text
+    assert "(currently `xplico 0.3.2`)" not in text
 
 
 def test_pr_template_uses_explicit_playwright_cache_for_visual_summary() -> None:
