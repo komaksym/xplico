@@ -70,7 +70,7 @@ def test_explain_shop_none(chromium: None, tmp_path: Path, stored: bool) -> None
         extra = ["--map", str(next((tmp_path / "maps").glob("*/map.json")))]
     completed = subprocess.run(
         [sys.executable, "-m", "xplico.cli", "explain", "--source", "fixture:shop",
-         "--board", str(BOARD), "--voice", "none",
+         "--board", str(BOARD), "--voice", "none", "--infographic", "none",
          "--store", str(tmp_path / "store"), *extra],
         capture_output=True,
         text=True,
@@ -305,7 +305,7 @@ def test_stored_map_check_and_outputs_share_reclassified_facts(
     completed = subprocess.run(
         [sys.executable, "-m", "xplico.cli", "explain", "--source", "fixture:shop",
          "--map", str(stored_path), "--board", str(board_path), "--voice", "none",
-         "--out", str(tmp_path / "out")],
+         "--infographic", "none", "--out", str(tmp_path / "out")],
         capture_output=True, text=True, cwd=ROOT, check=False,
     )  # fmt: skip
     assert completed.returncode == 2, completed.stderr

@@ -23,6 +23,17 @@ def test_cli_version_flag_exits_zero_and_prints_version() -> None:
     assert result.stderr == ""
 
 
+def test_python_m_xplico_help_exits_zero() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "xplico", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "usage: xplico" in result.stdout
+
+
 def test_built_wheel_cli_prints_version(tmp_path: Path) -> None:
     wheel_dir = tmp_path / "dist"
     build = subprocess.run(

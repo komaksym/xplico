@@ -157,7 +157,7 @@ body.video .emount { width: 1920px; height: 1080px; }
 
 .grp { position: absolute; border: 3px solid var(--hairline-strong); border-radius: 22px; background: var(--canvas-soft); opacity: 0; }
 .grp .gt { margin: 22px 24px 0; font: 500 24px var(--sans); letter-spacing: -0.01em; color: var(--ink-mute); white-space: nowrap; }
-.grp .gs { margin: 8px 24px 0; font: 400 31px var(--sans); color: var(--ink); white-space: nowrap; }
+.grp .gs { margin: 8px 24px 0; font: 400 31px var(--sans); color: var(--ink); white-space: normal; overflow-wrap: break-word; }
 .grp .gs code { color: var(--primary); font-size: 0.9em; }
 .pill { position: absolute; display: flex; align-items: center; padding: 0 24px; border: 3px solid var(--part-blue); border-radius: 14px; background: linear-gradient(var(--pill-tone, #0b4f8a1e), var(--pill-tone, #0b4f8a1e)) #e6f0ff; font: 500 40px var(--mono); color: var(--ink); opacity: 0; white-space: nowrap; }
 .pill.slot { border-style: dashed; border-color: var(--hairline-strong); background: transparent; }
