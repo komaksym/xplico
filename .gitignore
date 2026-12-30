@@ -14,14 +14,9 @@ eval/runs/*/packets/**/*.png
 .claude/
 .audit/
 .scratch/
-# New PR review visuals stay out of Git; three historical visuals stay tracked.
+# PR review visuals stay out of Git.
 # See docs/HYGIENE-RETENTION.md.
-.codex-pr-infographics/*
-!.codex-pr-infographics/bump-pr-gate-v1-2-0.png
-!.codex-pr-infographics/explainer-provenance/
-.codex-pr-infographics/explainer-provenance/*
-!.codex-pr-infographics/explainer-provenance/infographic.png
-!.codex-pr-infographics/webargs-drawer.png
+.codex-pr-infographics/
 eval/runs/*/rendered/
 eval/runs/2026-10-07-rebaseline/
 eval/runs/2026-10-08-fixround1/

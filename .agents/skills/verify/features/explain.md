@@ -82,13 +82,13 @@ The explain JSON reports `"independent_review": "pending"` when `review.json` is
 
 Before human-facing video handoff:
 
-- Run `/Users/koval/.codex/hooks/vision_review.py shoot <JSON-OUT>/video.mp4` (`vision_review.py shoot`) and inspect the generated contact sheets. Record a note for every transition strip and content frame with `python3 /Users/koval/.codex/hooks/vision_review.py note <RECORD> <N> ok "<what the shot shows>"`; video strips need a 12-word-or-longer note because frames carry no text hash. Use the `Record:` path printed by shoot as `<RECORD>`.
+- Run `$CODEX_HOME/hooks/vision_review.py shoot <JSON-OUT>/video.mp4` (`vision_review.py shoot`) and inspect the generated contact sheets. Record a note for every transition strip and content frame with `python3 $CODEX_HOME/hooks/vision_review.py note <RECORD> <N> ok "<what the shot shows>"`; video strips need a 12-word-or-longer note because frames carry no text hash. Use the `Record:` path printed by shoot as `<RECORD>`.
 - Dispatch an independent verifier and a separate human-lens editorial reviewer on the video and stills. Require `verdict: "pass"` covering:
   - visual metaphor variety (zero box-and-arrow slop)
   - concise pacing (around 60 seconds, <= 120s)
   - narration-to-visual sync
   - zero distracting polish defects
-- Close with `python3 /Users/koval/.codex/hooks/vision_review.py finish <RECORD>`; require exit 0 and `PASS` after every shot is noted `ok`.
+- Close with `python3 $CODEX_HOME/hooks/vision_review.py finish <RECORD>`; require exit 0 and `PASS` after every shot is noted `ok`.
 
 ## Limits
 

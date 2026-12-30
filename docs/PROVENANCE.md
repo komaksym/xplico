@@ -12,16 +12,16 @@ Source paths are relative to the original design-audit workspace root; the host-
 | docs/adr/0001-separate-semantic-truth-presentation-and-reviewer-state.md | 2026-10-03/https-x-com-karpathy-status-2105819303471976479/docs/adr/0001-separate-semantic-truth-presentation-and-reviewer-state.md | 1427297ae6d0c7a2010bbc2a32c87c0f16726510d73a36babff3c30904f634bb |
 | docs/design/evaluation-protocol.md | 2026-10-03/https-x-com-karpathy-status-2105819303471976479/work/critical-only/evaluation-protocol.md | 34df9519ea322f657df4673ba125f465a90f0591c19a85fa97d768866c2db1d3 |
 | docs/design/closure-final-report.md | 2026-10-03/https-x-com-karpathy-status-2105819303471976479/work/critical-only/final-report.md | e521d09e702103f5440e7622a3796d6782fec0971efe9cd20d5e27f6db3c41bb |
-| docs/design/closure-verifier.md | 2026-10-03/https-x-com-karpathy-status-2105819303471976479/work/critical-only/cycle-1/verifier.md | 738b24651a0dcd73934ce7e86926ac38ff03e944c0b580812737110c3f9e3ce3 |
+| docs/design/closure-verifier.md | 2026-10-03/https-x-com-karpathy-status-2105819303471976479/work/critical-only/cycle-1/verifier.md | a7f8bd376841cc35442c826d77f5ac1e48bda428ae1f1e9833001d7a7994837f |
 | docs/design/source-PLANS.md | 2026-10-03/https-x-com-karpathy-status-2105819303471976479/work/PLANS.md | fa56b269f332ccd34e8aeb80166903e3e4f31877de2bd8cc93f1d809d906517c |
 
 ## Vendored code
 
-Added 2026-10-10 and kept as historical tooling documentation. The map renderer, its
-vendored assets, and `src/xplico/presentation/map_assets/prlens.lock.json` were removed
-from the package in PR #16, so the row below records the earlier vendored snapshot only.
-The retained `scripts/vendor-prlens.mjs` and `scripts/verify_prlens_vendor.py` show how
-that snapshot was built and checked; they are not a current rebuild or maintenance path.
+Added 2026-10-10 as historical tooling documentation. The map renderer, its vendored
+assets, its build and verification scripts, and
+`src/xplico/presentation/map_assets/prlens.lock.json` were removed from the package and
+repository, so the row below records the earlier vendored snapshot only. It is not a
+current rebuild or maintenance path.
 
 The historical browser bundle replaced unused manifest exports with small shims to remove
 `node:crypto`, and xplico used only the rendered SVG and hit-target atlas, not the renderer's

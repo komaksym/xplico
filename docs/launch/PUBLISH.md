@@ -5,8 +5,8 @@ Public writes require the owner's explicit approval under decision D21. This che
 1. **Check for private content.** Before any push:
    - `docs/internal/` holds nine tracked historical planning and research records. Keep new internal material out. The [evidence retention policy](../HYGIENE-RETENTION.md) lists the exact files and retention rule.
    - `prototypes/` is ignored by git, but check the working tree and the Git history for anything copied out of it.
-   - New `.codex-pr-infographics/` paths are ignored; three tracked historical PR visuals remain for prior PR links. Do not add new visuals there or restore the retired sets.
-   - Editable published docs and provenance records use portable or relative paths. Remaining local path strings are limited to the exact public historical and active-tooling exceptions in the [evidence retention policy](../HYGIENE-RETENTION.md). Review new tracked docs and media for captured code, private paths, tokens, emails, and other non-public content. An ignore match does not hide edits to tracked files.
+   - `.codex-pr-infographics/` paths are ignored and no tracked PR visuals remain there. Do not add new visuals there or restore retired sets.
+   - Editable published docs and provenance records use portable or relative paths. The only remaining tracked home-style path is the standard GitHub Ubuntu Homebrew setup in `.github/workflows/pr.yml`, listed in the [evidence retention policy](../HYGIENE-RETENTION.md). Review new tracked docs and media for captured code, private paths, tokens, emails, and other non-public content. An ignore match does not hide edits to tracked files.
    - Run `git log --stat` over the full history and look for credentials and private details.
    - Run `bash scripts/check-hygiene.sh` and `uv run pytest tests/test_hygiene_guard.py tests/test_repo_hygiene_policy.py`.
 
@@ -29,8 +29,6 @@ Public writes require the owner's explicit approval under decision D21. This che
    - If the owner approves publishing, configure the PyPI project and trusted publisher or token, upload the checked artifacts with `uv publish` or `uvx twine upload dist/*`, then verify the live project description before changing the README install command.
 
 5. **Merge through the approved pull request flow.** Add README media only after its public URL resolves. The local example frame is `docs/media/explain-pr12-diff.png`.
-
-6. **Post the promo.** The thread draft is `docs/launch/TWEET.md`; the cut video is `docs/launch/promo.mp4`.
 
 ## What is checked locally
 

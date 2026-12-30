@@ -15,11 +15,6 @@ POLICY = ROOT / "docs/HYGIENE-RETENTION.md"
 PUBLISH = ROOT / "docs/launch/PUBLISH.md"
 PROVENANCE = ROOT / "docs/PROVENANCE.md"
 
-TRACKED_PR_VISUALS = {
-    ".codex-pr-infographics/bump-pr-gate-v1-2-0.png",
-    ".codex-pr-infographics/explainer-provenance/infographic.png",
-    ".codex-pr-infographics/webargs-drawer.png",
-}
 TRACKED_INTERNAL_DOCS = {
     "docs/internal/CONTEXT.md",
     "docs/internal/PLANS.md",
@@ -33,15 +28,7 @@ TRACKED_INTERNAL_DOCS = {
 }
 HOME_PATH = re.compile(r"(?<![\w.])/(?:Users|home)/[A-Za-z0-9._-]+")
 TRACKED_HOME_PATH_EXCEPTIONS = {
-    ".agents/skills/verify/SKILL.md",
-    ".agents/skills/verify/features/explain.md",
     ".github/workflows/pr.yml",
-    "AGENTS.md",
-    "docs/design/closure-verifier.md",
-    "docs/mvp/evidence/reconciliation/history/docs/mvp/evidence/stage6/results.json",
-    "docs/mvp/evidence/reconciliation/history/evidence-stage5/pr19/cf2927e42529d8ea/index.html",
-    "docs/mvp/evidence/reconciliation/history/evidence-stage5/pr19/cf2927e42529d8ea/map.json",
-    "tests/test_editorial_review_gate.py",
 }
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -72,24 +59,16 @@ def _tracked_text() -> dict[str, str]:
     return texts
 
 
-def test_retention_policy_matches_tracked_codex_pr_infographics() -> None:
+def test_retention_policy_keeps_codex_pr_infographics_untracked() -> None:
     policy = POLICY.read_text(encoding="utf-8")
+    assert ".codex-pr-infographics" in policy
     tracked = set(_repo_files(".codex-pr-infographics"))
-    assert tracked == TRACKED_PR_VISUALS
-    for path in sorted(tracked):
-        assert path in policy, f"retention policy must name {path}"
+    assert tracked == set()
 
     tracked_and_ignored = _git(
         "ls-files", "-ci", "--exclude-standard", "--", ".codex-pr-infographics"
     )
     assert tracked_and_ignored == []
-    for path in sorted(tracked):
-        ignored = subprocess.run(
-            ["git", "-C", str(ROOT), "check-ignore", "--no-index", path],
-            capture_output=True,
-            text=True,
-        )
-        assert ignored.returncode == 1, f"historical PR visual must not stay ignored: {path}"
     for new_path in (
         ".codex-pr-infographics/new.png",
         ".codex-pr-infographics/explainer-provenance/new.png",
@@ -184,51 +163,16 @@ def test_provenance_hashes_and_source_paths() -> None:
     assert (ROOT / "docs/media/pr-graphics/pr-gate/prompts/infographic.md").is_file()
 
 
-RECOVERED_BLOB_DRIFT = {
-    "docs/mvp/evidence/reconciliation/history/evidence-stage5/card-11/comment.md",
-    "docs/mvp/evidence/reconciliation/history/evidence-stage5/card-19/comment.md",
-    "docs/mvp/evidence/reconciliation/history/evidence-stage5/pr11/a710429a52034015/index.html",
-    "docs/mvp/evidence/reconciliation/history/evidence-stage5/pr12/26ed8fadac86c489/index.html",
-    "docs/mvp/evidence/reconciliation/history/evidence-stage5/pr17/2e85e566fdcd1ec7/index.html",
-    "docs/mvp/evidence/reconciliation/history/evidence-stage5/pr19/cf2927e42529d8ea/index.html",
-    "docs/mvp/evidence/reconciliation/history/docs/mvp/evidence/stage6/results.json",
-    "docs/mvp/evidence/reconciliation/history/docs/mvp/evidence/stage7/e2e-pr11.md",
-}
-PROMPT_HASH_DRIFT: set[str] = set()
-
-
-def _blob_hash(path: Path) -> str:
-    data = path.read_bytes()
-    return hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
-
-
-def test_historical_hash_drift_matches_documented_rename_origin() -> None:
-    policy = POLICY.read_text(encoding="utf-8")
-    recovered = json.loads(
-        (ROOT / "docs/mvp/evidence/reconciliation/recovered.json").read_text(encoding="utf-8")
-    )
-    drifted = {
-        item["path"] for item in recovered if _blob_hash(ROOT / item["path"]) != item["blob"]
-    }
-    assert drifted == RECOVERED_BLOB_DRIFT
-    for path in sorted(drifted):
-        assert path in policy, f"retention policy must document recovered hash drift: {path}"
-
-    prompt_drift = set()
+def test_provenance_media_hashes_match_files() -> None:
     for path in sorted(ROOT.glob("docs/**/provenance.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         if "prompt_sha256" not in data:
             continue
         rel = path.relative_to(ROOT).as_posix()
         prompt = path.parent / data.get("prompt_path", "prompts/infographic.md")
-        actual = hashlib.sha256(prompt.read_bytes()).hexdigest()
-        if actual != data["prompt_sha256"]:
-            prompt_drift.add(rel)
-            assert data["prompt_sha256"] in policy, f"policy must keep recorded hash: {rel}"
-            assert actual in policy, f"policy must name current prompt hash: {rel}"
+        assert hashlib.sha256(prompt.read_bytes()).hexdigest() == data["prompt_sha256"], rel
         image = path.parent / "infographic.png"
         assert hashlib.sha256(image.read_bytes()).hexdigest() == data["image_sha256"], rel
-    assert prompt_drift == PROMPT_HASH_DRIFT
 
 
 def test_release_docs_links_resolve_locally() -> None:
