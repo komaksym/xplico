@@ -521,6 +521,9 @@ def test_system_view_requires_a_behavior_question_for_cited_source() -> None:
         scene["review_question"] = invalid
         with pytest.raises(ValueError, match="review_question"):
             review_graphic.brief(source, board, stops)
+    del scene["review_question"]
+    with pytest.raises(ValueError, match="review_question"):
+        review_graphic.brief(source, board, stops)
     scene["review_question"] = "Do failed jobs retry?"
     info = review_graphic.brief(source, board, stops)
     assert [line.role for line in info.lines] == ["headline", "node", "node"]
