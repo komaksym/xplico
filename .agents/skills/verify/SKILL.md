@@ -23,15 +23,15 @@ if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] || [ ! -d "$PLAYWRIGHT_BROWSERS_PATH" 
     export PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/release/browser-cache"
   fi
 fi
-.venv/bin/python -m xplico.cli --help
-.venv/bin/python -m xplico.cli --version
+.venv/bin/python -m xplico --help
+.venv/bin/python -m xplico --version
 ```
 
-Require help output listing `--version`, `explain`, `board`, `skill`, `doctor`, `listen`, and `audit`; `skill --help` lists `print` and `install`. `xplico --version` exits 0 and prints `xplico <xplico.__version__>` (currently `xplico 0.3.3`). Xplico exits after each command; no server requires teardown.
+Require help output listing `--version`, `explain`, `board`, `skill`, `doctor`, `listen`, and `audit`; `skill --help` lists `print` and `install`. `xplico --version` exits 0 and prints `xplico <xplico.__version__>` (currently `xplico 0.3.3`); `python -m xplico` and the installed `xplico` script run the same CLI. Xplico exits after each command; no server requires teardown.
 
 ## Doctor
 
-Before each drive, run `.venv/bin/python -m xplico.cli doctor` and read the printed status on every line.
+Before each drive, run `.venv/bin/python -m xplico doctor` and read the printed status on every line.
 
 - `xplico doctor` exits 0 even when a printed line says `missing` (for example, Kokoro missing). Exit 0 proves nothing; the printed status is the gate.
 - Require `python 3.12.x ok`, `ffmpeg ok`, `chromium ok`, and `tesseract ... ok` for infographic drives.

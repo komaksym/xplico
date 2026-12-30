@@ -26,15 +26,15 @@ BUNDLE=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["out"])'
 
 - `--out <OUT>` is the output root. The JSON stdout `out` field is the slug path, `<OUT>/<owner>-<repo>-<number>-<head12>/` (for this example, `<OUT>/root/swarm-deploy-swarm-deploy-116-<head12>`). Use that JSON `out` value, not bare `<OUT>`, for every check below.
 - The recorded flight-test board lacks per-scene `review_question`, which `--infographic local` requires on every source scene reached by the review; the temporary copy above adds one to every source scene. Do not pass the folder's sibling `infographic/infographic.png`: its footer still reads `PRC`, so the current OCR gate rejects it as `invented` and missing `xplico`. `--infographic local` also exercises Tesseract on a nested absolute temporary path.
-- To verify silent captioned rendering, run `SILENT=$(mktemp -d); xplico explain --source fixture:shop --board tests/data/boards/shop.json --infographic local --voice none --out "$SILENT"`; check `run.json` shows `"voice": "none"` and `video.mp4` exists. `scripts/verify_video_audio.py` must reject that video; do not hand it off as narrated.
+- To verify silent captioned rendering, run `SILENT=$(mktemp -d); xplico explain --source fixture:shop --board tests/data/boards/shop.json --voice none --out "$SILENT"`; check `run.json` shows `"voice": "none"`, `check_passed: false`, and `video.mp4` exists. `scripts/verify_video_audio.py` must reject that video; do not hand it off as narrated. `--allow-silent-preview` marks a silent preview `check_passed: true`, but strict provenance rejects `silent_waived: true`.
 
 ## `--infographic local` requirements
 
 Use `--infographic local` only when the board qualifies:
 
-- It needs `--board` and no other PNG. A board render with `--voice` other than `none` and no `--infographic` defaults to local; supply repeatable `--infographic <PNG>` paths to gate pre-rendered PNGs instead.
+- It needs `--board` and no other PNG. A board render with no `--infographic` defaults to local, including with `--voice none`; `--infographic none` skips drawing, and that board run exits 2 with `no gated infographic published` and no `infographic.png`. Supply repeatable `--infographic <PNG>` paths to gate pre-rendered PNGs instead.
 - Every source scene reached by the review needs a `review_question` about observable behavior: ends with `?`, at least three words, no `Verify`/`Trace`/`Inspect` lead, with source and matching test citations. System View scenes without one fail local generation.
-- Local generation also requires the gated duration to be at most 120 seconds and `tesseract ok` in doctor; check `run.json` infographic verdict `pass` and `infographic/check.json` afterwards. Require `verdict: "pass"` with empty `failed_modes` for every candidate. A `tool` verdict can come from any unavailable or failing OCR/filter subprocess, not only nested path handling; inspect `failed_modes` and the error output to diagnose it.
+- Local drawing writes `infographic/review.html`: a 2–6 slab 2.5D isometric poster with a 2–5 word headline, 2–5 word slab callouts, and at most 36 visible words. A flat text-card dashboard fails the poster guard and local generation exits 2. Local generation also requires the gated duration to be at most 120 seconds and `tesseract ok` in doctor; check `run.json` infographic verdict `pass` and `infographic/check.json` afterwards. Require `verdict: "pass"` with empty `failed_modes` for every candidate. A `tool` verdict can come from any unavailable or failing OCR/filter subprocess, not only nested path handling; inspect `failed_modes` and the error output to diagnose it.
 
 ## Verify the slug output
 
@@ -54,7 +54,7 @@ Use `--infographic local` only when the board qualifies:
    python scripts/app_states.py "$OUT/states"
    python scripts/app_states.py "$OUT/states" --capture
    ```
-   These state checks build their own fixtures. Only `verify_page.py` drives the rendered page. Run the two `app_states.py` invocations separately: the plain run checks states; `--capture` is the separate screenshot run. Confirm `#priorities` and `#reading` render with syntax highlighting (`span[class^="t-"]` tokens on code excerpts), at least one active `groups` scene on `#stage`, and no unexplained bare-number items.
+   These state checks build their own fixtures. Only `verify_page.py` drives the rendered page. Run the two `app_states.py` invocations separately: the plain run checks states; `--capture` is the separate screenshot run. Confirm `#priorities` and `#reading` render with syntax highlighting (`span[class^="t-"]` tokens on code excerpts), at least one active `groups` scene on `#stage`, and no unexplained bare-number items. On `groups` scenes, confirm long subtitles wrap inside the card header clear of the divider and first pill, and cross-column arrows detour around blocking cards.
 
 ## Listen
 
