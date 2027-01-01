@@ -8,7 +8,7 @@ import shutil
 import sys
 import tempfile
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +29,9 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
 
-from xplico.fixture_source import FIXTURE_EPOCH  # noqa: E402
+from xplico.fixture_source import FIXTURE_EPOCH, FixtureSource  # noqa: E402
+from xplico.model import PrRef  # noqa: E402
+from xplico.scenarios import SCENARIOS  # noqa: E402
 
 
 class FakeClock:
@@ -40,6 +42,19 @@ class FakeClock:
         self.now += 1.0
 
         return self.now
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def make_source(tmp_path: Path) -> Callable[[str], tuple[FixtureSource, PrRef]]:
+    def make(name: str) -> tuple[FixtureSource, PrRef]:
+        return SCENARIOS[name](tmp_path)
+
+    return make
 
 
 # One Chromium process per xdist worker shared by the sync API page/UI tests.
