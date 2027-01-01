@@ -12,6 +12,7 @@
   var panel = el('panel'), panelTitle = el('panel-title'), panelDiff = el('panel-diff'), panelGh = el('panel-gh');
   var cur = 0, seek = function () {}, frame = 0, regions = [];
   var hasAudio = !!audio.getAttribute('src');
+  var autoPaused = false, stageVisible = true;
 
   function fit() { stage.style.setProperty('--k', stage.clientWidth / 1920); }
   new ResizeObserver(fit).observe(stage);
@@ -20,6 +21,16 @@
   // fade. Only playback shows the timed reveal.
   function rest(s) { return (s.fade ? s.fade[0] : s.end) - 0.05; }
   function playing() { return hasAudio && !audio.paused && !audio.ended; }
+  function pauseForBackground() {
+    if (!playing()) return;
+    autoPaused = true;
+    audio.pause();
+  }
+  function resumeAfterBackground() {
+    if (!autoPaused || document.hidden || !stageVisible) return;
+    autoPaused = false;
+    play();
+  }
 
   var opener = null, openerScene = 0;
   var head = document.querySelector('.pg-head'), panelTop = 12;
@@ -41,7 +52,7 @@
   }
   fitPanelTop();
   window.addEventListener('resize', fitPanelTop);
-  window.addEventListener('scroll', fitPanelTop, { passive: true });
+  window.addEventListener('scroll', function () { if (!panel.hidden) fitPanelTop(); }, { passive: true });
 
   var review = data.review || [];
   var reviewCards = Array.prototype.slice.call(
@@ -262,7 +273,7 @@
         if (!e.target.closest('a[href]')) openHunk(k);
       });
       r.addEventListener('keydown', function (e) {
-        if (e.target === r && e.key === 'Enter') { e.preventDefault(); openHunk(k); }
+        if (e.target === r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openHunk(k); }
       });
     });
     hint.textContent = !regions.length ? '' : scale.querySelector('.source-dot')
@@ -305,6 +316,7 @@
     prevBtn.disabled = cur === 0;
     nextBtn.disabled = cur === scenes.length - 1;
     playBtn.textContent = playing() ? 'Pause' : 'Play';
+    stage.classList.toggle('pg-playing', playing());
     Array.prototype.forEach.call(strip.children, function (b, i) {
       b.classList.toggle('on', i === cur);
       if (i === cur) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
@@ -329,10 +341,10 @@
   // Stepping to another scene fades the old scene out first, then the new scene in.
   // The two never show together, so new cards never land on the old scene's cards.
   var FADE_OUT = 160, FADE_IN = 220;
-  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var reducedMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   function fadeOut() {
     stage.querySelectorAll('.pg-ghost').forEach(function (g) { g.remove(); });
-    if (still || !scale.firstChild || !scale.animate) return null;
+    if (reducedMotion.matches || !scale.firstChild || !scale.animate) return null;
     var ghost = scale.cloneNode(true);
     ghost.removeAttribute('id');
     ghost.classList.add('pg-ghost');
@@ -374,11 +386,23 @@
 
   function toggle() {
     if (!hasAudio) return;
+    autoPaused = false;
     if (playing()) audio.pause(); else play();
   }
 
-  audio.addEventListener('play', function () { update(); if (!frame) frame = requestAnimationFrame(tick); });
+  audio.addEventListener('play', function () { autoPaused = false; update(); if (!frame) frame = requestAnimationFrame(tick); });
   audio.addEventListener('pause', function () { cancelAnimationFrame(frame); frame = 0; seek(rest(scenes[cur])); update(); });
+  audio.addEventListener('ended', update);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) pauseForBackground(); else resumeAfterBackground();
+  });
+  if (window.IntersectionObserver) {
+    new IntersectionObserver(function (entries) {
+      var entry = entries[entries.length - 1];
+      stageVisible = entry.isIntersecting && entry.intersectionRatio >= 0.25;
+      if (!stageVisible) pauseForBackground(); else resumeAfterBackground();
+    }, { threshold: [0, 0.25] }).observe(stage);
+  }
 
   prevBtn.addEventListener('click', function () { show(cur - 1); });
   nextBtn.addEventListener('click', function () { show(cur + 1); });
@@ -518,7 +542,7 @@
     b.innerHTML = '<b>' + (i + 1) + '</b>';
     b.appendChild(document.createTextNode(name));
     b.title = name;
-    b.setAttribute('aria-label', 'Go to scene ' + (i + 1));
+    b.setAttribute('aria-label', 'Go to scene ' + (i + 1) + ': ' + name);
     b.addEventListener('click', function () { show(i); });
     strip.appendChild(b);
   });
