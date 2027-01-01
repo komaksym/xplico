@@ -95,17 +95,12 @@ def playback(page: Page, shots: Path | None) -> list[str]:
             if position:
                 audio.evaluate(f"a => a.currentTime = {position}")
                 page.wait_for_function("!narr.seeking && !narr.paused")
-            keep = page.evaluate("!document.querySelector('#narr').paused")
             if name != "Reading fold":
-                page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
-            page.screenshot(path=shots / "playback" / (name + ".png"))
-            if name != "Reading fold":
-                # The page pauses narration while the stage is offscreen; bring it back for the next state.
+                # Keep the stage on screen: narration pauses when the stage leaves view.
                 page.evaluate(
                     "document.querySelector('#stage').scrollIntoView({block: 'center', behavior: 'instant'})"
                 )
-                if keep:
-                    page.wait_for_function("!narr.paused")
+            page.screenshot(path=shots / "playback" / (name + ".png"))
 
     play = page.locator("#play")
     audio = page.locator("#narr")
