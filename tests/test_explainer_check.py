@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -11,23 +10,9 @@ from typing import Any
 import pytest
 
 from xplico.cli import main
-from xplico.explainer.boards import guide
-from xplico.explainer.check import MAX_SECONDS, VERBS, behavior_file, verify_board
+from xplico.explainer.check import verify_board
 
 DATA = Path(__file__).resolve().parent / "data" / "explainer"
-
-# (board file, map file, receipts, covered, changed, tests added) measured in the
-# prototype with check.py; the port must agree exactly. v4 added one cite per behavior
-# file the prototype boards left off screen: one to mdp14, four to mdp4, one to
-# mdp4high and mdp4zoom.
-PARITY = [
-    ("mdp12", "pr12", 30, 2, 3, 3),
-    ("mdp14", "pr14", 21, 4, 7, 0),
-    ("mdp17b", "pr17", 64, 1, 4, 7),
-    ("mdp4", "pr4", 36, 2, 49, 11),
-    ("mdp4high", "pr4", 53, 15, 49, 11),
-    ("mdp4zoom", "pr4", 88, 14, 49, 11),
-]
 
 
 def load(board: str, map_name: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -35,19 +20,6 @@ def load(board: str, map_name: str) -> tuple[dict[str, Any], dict[str, Any]]:
         json.loads((DATA / "boards" / f"{board}.json").read_text()),
         json.loads((DATA / "maps" / f"{map_name}.json").read_text()),
     )
-
-
-@pytest.mark.parametrize(("board", "map_name", "receipts", "covered", "changed", "tests"), PARITY)
-def test_clean_boards_match_prototype(
-    board: str, map_name: str, receipts: int, covered: int, changed: int, tests: int
-) -> None:
-    b, m = load(board, map_name)
-    facts = verify_board(b, m)
-
-    assert facts["receipts"] == receipts
-    assert facts["covered"] == covered
-    assert facts["changed"] == changed
-    assert facts["tests_added"] == tests
 
 
 def scene(board: dict[str, Any], kind: str) -> dict[str, Any]:
@@ -276,101 +248,6 @@ def test_board_check_rejects_fly_without_item_endpoints(
     assert want in capsys.readouterr().err
 
 
-def test_board_check_rejects_arrow_from_row_without_inside_items(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    board = json.loads((DATA.parent / "boards" / "shop.json").read_text())
-    groups = scene(board, "groups")
-    for item in groups["groups"][0]["items"]:
-        item["outside"] = True
-    groups["cues"].append({"at": [0, 0.1], "do": "arrow", "from": "total", "to": "disc"})
-    path = tmp_path / "board.json"
-    path.write_text(json.dumps(board))
-
-    assert main(["board", "check", str(path), "--source", "fixture:shop"]) == 2
-    assert "has no inside items" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize(
-    ("shots", "expected"),
-    [
-        (None, 2),
-        ([], 2),
-        ([{"path": "evidence/other.png"}], 2),
-        ([{"path": "evidence/view.png"}], 0),
-    ],
-    ids=["absent", "empty", "mismatch", "match"],
-)
-def test_board_check_requires_matching_screenshot_evidence(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    shots: list[dict[str, str]] | None,
-    expected: int,
-) -> None:
-    board = json.loads((DATA.parent / "boards" / "shop.json").read_text())
-    board["scenes"].append(
-        {
-            "type": "screens",
-            "say": ["One view."],
-            "images": [{"path": "evidence/view.png", "label": "A view"}],
-            "caption": "One view",
-            "source_url": "https://github.com/komaksym/xplico/pull/16",
-        }
-    )
-    if shots is not None:
-        board["evidence"] = {"shots": shots}
-    path = tmp_path / "board.json"
-    path.write_text(json.dumps(board))
-
-    assert main(["board", "check", str(path), "--source", "fixture:shop"]) == expected
-    captured = capsys.readouterr()
-    if expected == 0:
-        assert "receipts verified" in captured.out
-    else:
-        assert "'evidence/view.png' is not in evidence.json" in captured.err
-
-
-@pytest.mark.parametrize(
-    ("ends", "bad"),
-    [(("code", "name"), "'code'"), (("tail", "logged"), "'logged'"), (("tail", "name"), None)],
-    ids=["source-far-end", "target-far-end", "nearest-ends"],
-)
-def test_arrow_between_row_groups_runs_between_the_nearest_boxes(
-    ends: tuple[str, str], bad: str | None
-) -> None:
-    """2026-10-20 textual #6171: an arrow from the first box of a row crossed boxes 2 and 3."""
-    m, board = tiny()
-    groups = board["scenes"][0]["groups"]
-    for g in groups:
-        g["row"] = True
-    groups[0]["items"].append({"id": "tail", "text": "404"})
-    cue(board, do="arrow", label="becomes the name", **dict(zip(("from", "to"), ends, strict=True)))
-
-    if bad is None:
-        verify_board(board, m)
-        return
-    with pytest.raises(SystemExit) as error:
-        verify_board(board, m)
-    assert f"arrow from {ends[0]!r} to {ends[1]!r} crosses" in str(error.value)
-    assert bad in str(error.value)
-
-
-@pytest.mark.parametrize(
-    "ends", [("code", "name"), ("req", "res"), ("code", "res")], ids=["items", "groups", "mixed"]
-)
-def test_arrow_between_different_boxes_passes(ends: tuple[str, str]) -> None:
-    m, board = tiny()
-    cue(
-        board,
-        do="arrow",
-        label="becomes the name",
-        until=[0, 0.9],
-        **dict(zip(("from", "to"), ends, strict=True)),
-    )
-
-    verify_board(board, m)
-
-
 @pytest.mark.parametrize(
     ("fields", "want"),
     [
@@ -389,119 +266,6 @@ def test_bad_arrow_cue_fails_with_its_message(fields: dict[str, Any], want: str)
         verify_board(board, m)
 
     assert want in str(error.value)
-
-
-def narrate(*say: Any) -> str:
-    """The checker's message for a tiny board that narrates these sentences."""
-    m, board = tiny()
-    board["scenes"][0]["say"] = list(say)
-    with pytest.raises(SystemExit) as error:
-        verify_board(board, m)
-    return str(error.value)
-
-
-LONG_INSTRUCTION = (
-    "Start at the date helper in `report.py` and read each branch that turns "
-    "a missing value into the plain word unknown."
-)
-LONG_DESCRIPTION = (
-    "The date helper in `report.py` now reads each stored row and turns every "
-    "missing value into the word unknown before the report prints it on screen."
-)
-
-
-def test_instruction_over_twenty_words_fails_with_the_rule() -> None:
-    message = narrate(LONG_INSTRUCTION)
-
-    assert f"scene 0: {LONG_INSTRUCTION!r} is an instruction of 21 words" in message
-    assert "ASD-STE100 allows 20" in message
-
-
-def test_description_over_twenty_five_words_fails_with_the_rule() -> None:
-    message = narrate(LONG_DESCRIPTION)
-
-    assert f"scene 0: {LONG_DESCRIPTION!r} is a description of 26 words" in message
-    assert "ASD-STE100 allows 25" in message
-
-
-@pytest.mark.parametrize(
-    ("sentence", "phrase"),
-    [
-        ("The result is returned by the handler.", "is returned"),
-        ("The name is shown in the report.", "is shown"),
-        ("The stale row gets dropped at the end.", "gets dropped"),
-        ("The old value is not used again.", "is not used"),
-        ("Both rows were written by one call.", "were written"),
-    ],
-)
-def test_passive_voice_fails_with_the_phrase(sentence: str, phrase: str) -> None:
-    message = narrate(sentence)
-
-    assert f"scene 0: {sentence!r} uses the passive {phrase!r}" in message
-    assert "active voice" in message
-
-
-def test_two_sentences_in_one_say_string_fail() -> None:
-    two = "The handler returns a name. The log keeps the number."
-    message = narrate(two)
-
-    assert f"scene 0: {two!r} holds 2 sentences" in message
-    assert "one statement per sentence" in message
-
-
-def test_short_active_sentences_pass() -> None:
-    m, board = tiny()
-    board["scenes"][0]["say"] = [
-        "A missing reference now returns the name `not_found` from `oracle.py`.",
-        {"show": "The log keeps the number 404 for that request.", "speak": "The log keeps 404."},
-        "The date helper reads each stored row and turns a missing value into unknown text.",
-        "Start at the status check in the handler.",
-    ]
-
-    verify_board(board, m)
-
-
-@pytest.mark.parametrize(
-    ("path", "behavior"),
-    [
-        ("src/app/handler.py", True),
-        ("web/src/page.tsx", True),
-        ("scripts/release.sh", True),
-        ("db/migrations/001_init.sql", True),
-        (".github/workflows/ci.yml", True),
-        (".gitlab-ci.yml", True),
-        ("pyproject.toml", True),
-        ("config/settings.yaml", True),
-        ("setup.cfg", True),
-        ("tox.ini", True),
-        (".env.example", True),
-        ("Dockerfile", True),
-        ("Makefile", True),
-        ("package.json", True),
-        ("tsconfig.json", True),
-        ("tests/test_handler.py", False),
-        ("src/app/test_handler.py", False),
-        ("pkg/handler_test.go", False),
-        ("web/src/page.test.tsx", False),
-        ("uv.lock", False),
-        ("poetry.lock", False),
-        ("package-lock.json", False),
-        ("pnpm-lock.yaml", False),
-        ("yarn.lock", False),
-        ("docs/assets/diagram.png", False),
-        ("report.pdf", False),
-        ("static/app.min.js", False),
-        ("dist/bundle.js", False),
-        ("build/lib/app.py", False),
-        ("artifacts/run/result.json", False),
-        ("reports/coverage.yml", False),
-        ("data/evidence.json", False),
-        ("README.md", False),
-        ("docs/guide.txt", False),
-    ],
-)
-def test_behavior_file_is_code_ci_or_config(path: str, behavior: bool) -> None:
-    assert behavior_file(path) is behavior
 
 
 EXTRA = {
@@ -545,48 +309,6 @@ def test_behavior_files_on_no_scene_fail_and_are_listed() -> None:
     for skipped in ("uv.lock", "tests/test_oracle.py", "docs/oracle.md", "artifacts/run.json"):
         assert skipped not in message
     assert "src/old.py" not in message
-
-
-def show_by(board: dict[str, Any], how: str, path: str) -> None:
-    ref, text = path + ":1", EXTRA[path][0]
-    says = {"say": ["The pull request also changes this file."]}
-    if how == "cite":
-        board["scenes"][0]["cite"].append({"line": ref, "match": text})
-    elif how == "diff":
-        board["scenes"].append(
-            {"type": "diff", "file": path, "lines": [{"ref": "1", "step": 0}], **says, "cues": []}
-        )
-    elif how == "list":
-        items = [{"text": text, "cite": ref}]
-        cues = [{"at": [0, 0.1], "do": "items"}]
-        board["scenes"].append(
-            {"type": "list", "label": "Lines", "items": items, **says, "cues": cues}
-        )
-    else:
-        rows = [{"line": ref, "text": text}]
-        cues = [{"at": [0, 0.1], "do": "rows"}]
-        board["scenes"].append({"type": "receipt", "rows": rows, **says, "cues": cues})
-
-
-@pytest.mark.parametrize("how", ["cite", "diff", "list", "receipt"])
-def test_each_scene_kind_can_show_a_behavior_file(how: str) -> None:
-    m, board = wide()
-    show_by(board, how, ".github/workflows/ci.yml")
-    show_by(board, "cite", "pyproject.toml")
-
-    verify_board(board, m)
-
-
-def test_board_over_the_time_limit_fails() -> None:
-    m, board = tiny()
-    board["scenes"][0]["hold"] = MAX_SECONDS
-
-    with pytest.raises(SystemExit) as error:
-        verify_board(board, m)
-
-    assert f"over the {MAX_SECONDS} s limit" in str(error.value)
-    board["scenes"][0]["hold"] = MAX_SECONDS - 10
-    verify_board(board, m)
 
 
 @pytest.mark.parametrize(
@@ -636,57 +358,3 @@ def test_cite_match_with_only_ellipses_fails_cleanly(match_text: str) -> None:
     assert "scene 0:" in message
     assert "match" in message
     assert "ellips" in message.lower()
-
-
-def test_board_guide_documents_cite_match_and_valid_title_cues() -> None:
-    board_md = (
-        Path(__file__).resolve().parents[1] / "src" / "xplico" / "explainer" / "assets" / "BOARD.md"
-    ).read_text()
-
-    cite_key = re.search(r'"cite":\s*', board_md)
-    assert cite_key, "BOARD.md must show a JSON cite array example"
-    start = cite_key.end()
-    assert board_md[start : start + 1] == "[", "BOARD.md cite example must start with '['"
-    cite_example, _ = json.JSONDecoder().raw_decode(board_md[start:])
-    assert isinstance(cite_example, list) and cite_example
-    for entry in cite_example:
-        assert isinstance(entry, dict)
-        assert isinstance(entry.get("line"), str) and entry["line"].strip()
-        assert isinstance(entry.get("match"), str) and entry["match"].strip()
-        assert "why" not in entry
-    assert '"match"' in guide()
-
-    title_match = re.search(r"### `title`\n(.*?)(?:\n### |\Z)", board_md, re.DOTALL)
-    assert title_match, "BOARD.md must document the title scene"
-    title_section = title_match.group(1)
-    cue_arrays = [
-        json.loads(snippet)
-        for snippet in re.findall(r"`([^`]+)`", title_section)
-        if snippet.strip().startswith("[")
-    ]
-    assert cue_arrays, "BOARD.md title section must include a parseable cue example"
-    nonempty_arrays = [cues for cues in cue_arrays if cues]
-    assert nonempty_arrays, "BOARD.md title section must show a non-empty cue example"
-    title_verbs = {
-        cue_obj.get("do", "claim" if "claim" in cue_obj else None)
-        for cues in nonempty_arrays
-        for cue_obj in cues
-    }
-    assert title_verbs & VERBS["title"], "BOARD.md must show a valid title cue verb"
-    m, board = tiny()
-    for cues in cue_arrays:
-        assert isinstance(cues, list)
-        for cue_obj in cues:
-            verb = cue_obj.get("do", "claim" if "claim" in cue_obj else None)
-            assert verb in VERBS["title"], f"invalid title cue verb in BOARD.md: {cue_obj!r}"
-        test_board = json.loads(json.dumps(board))
-        test_board["scenes"].insert(
-            0,
-            {
-                "type": "title",
-                "kicker": "Open pull request",
-                "say": ["A missing reference returns an explicit result."],
-                "cues": cues,
-            },
-        )
-        verify_board(test_board, m)

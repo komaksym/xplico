@@ -46,6 +46,6 @@ Keep new internal research or planning material out of Git. A removal or content
 
 Earlier cleanups removed 24 generated run logs under `eval/runs/2026-10-08-release-check/logs/`, retired historical MVP evidence and launch drafts, and removed the old `.codex-pr-infographics/` tracked exceptions. Those files remain in Git history and in the `archive/eval-v0.2` tag where applicable. Do not restore retired evidence.
 
-The release verifier runs `scripts/check-hygiene.sh` against the Git index before building. The guard rejects exact cache directory names, bytecode, root `dist` output, eval run logs, and `.private` directories. Real index tests cover forced additions, names containing newlines, and similarly named Markdown that must remain allowed. `tests/test_repo_hygiene_policy.py` checks this policy against the tracked index, the ignore rules, the home-path exception inventory, provenance hashes, and retention-doc links. See [`.gitignore`](../.gitignore) for the ignore rules.
+The release verifier runs `scripts/check-hygiene.sh` against the Git index before building. The guard rejects exact cache directory names, bytecode, root `dist` output, eval run logs, and `.private` directories. Real index tests cover forced additions, names containing newlines, and similarly named Markdown that must remain allowed. See [`.gitignore`](../.gitignore) for the ignore rules.
 
 No tracked deletion or history rewrite follows from an ignore match or a local path string. A deletion needs a content-based retention decision and an explicit task that authorizes it.

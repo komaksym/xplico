@@ -35,6 +35,23 @@
   const S = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
   const D = (cls, html, parent) => { const d = document.createElement('div'); if (cls) d.className = cls; if (html != null) d.innerHTML = html; if (parent) parent.appendChild(d); return d; };
   const cueT = (s, pred) => { const c = (s.cues || []).find(pred); return c ? c.t : Infinity; };
+  // Diagrams drawn in SVG are exposed as one named image; arrow and token overlays over
+  // DOM text stay decorative so a screen reader reads the scene's own words once.
+  const svgTitle = (svg, text) => {
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', text);
+    S('title', {}, svg).textContent = text;
+    return svg;
+  };
+  const svgDecorative = svg => {
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    return svg;
+  };
+  const sceneName = (s, fallback) => {
+    const names = window.XPLICO && window.XPLICO.names;
+    return (names && names[s.i]) || s.title || s.label || s.heading || fallback;
+  };
 
   const SORT_GATE_RE = /\b(check|checks|filter|gate|guard|policy|verify|verifier|auth|router|sorter|branch|decision|dispatch|validator|validate|validation|parser|parse|handler|match|matcher|resolve|resolver|normaliz\w*)\b/i;
   const SORT_BIN_RE = /\b(error|errors|fault|faults|store|storage|db|database|cache|queue|bin|sink|output|bucket|log|logs|table|state|archive|target|targets|schema|config|result|results|response|payload|collection|registry|issues)\b/i;
@@ -176,6 +193,7 @@
   MAKERS.graph = (s, root) => {
     D('legend', ['new', 'changed', 'existing'].map((l, i) => { const c = [C.green, C.gold, C.grey][i]; return `<span><i style="border-color:${c};background:${c}33"></i>${l}</span>`; }).join(''), root);
     const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, style: 'position:absolute;inset:0' }, root);
+    svgTitle(svg, sceneName(s, 'Dependency graph'));
     S('defs', {}, svg).innerHTML = `<filter id="glow${s.i}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
     const cam = S('g', {}, svg);
     const gE = S('g', {}, cam), gN = S('g', {}, cam), gT = S('g', {}, cam), gX = S('g', {}, cam);
@@ -406,6 +424,7 @@
 
   MAKERS.timeline = (s, root) => {
     const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, style: 'position:absolute;inset:0' }, root);
+    svgTitle(svg, sceneName(s, 'Timeline'));
     const toMin = hhmm => { const [a, b] = hhmm.split(':').map(Number); return a * 60 + b; };
     const [r0, r1] = s.range.map(toMin);
     const X0 = 330, X1 = 1590;
@@ -710,6 +729,7 @@
   function diagram(s, root) {
     const svg = S('svg', {width: W, height: H, viewBox: '0 0 1920 1080',
       'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, root);
+    svgTitle(svg, sceneName(s, 'System diagram'));
     const jobs = [];
     const time = at => {
       if (typeof at !== 'string') return s.start + (at ?? 0);
@@ -866,6 +886,7 @@
   function operations(s, root) {
     const svg = S('svg', {width:W, height:H, viewBox:'0 0 1920 1080',
       'stroke-linecap':'round', 'stroke-linejoin':'round'}, root);
+    svgTitle(svg, sceneName(s, 'Operations diagram'));
     const jobs = [], points = new Map(), nodeBoxes = [];
     const arrows = s.cues.filter(c => c.do === 'arrow');
     const headingText = s.heading || s.label || '';
@@ -1104,7 +1125,7 @@
     };
     if (s.groups.some(g => g.x == null)) autoLayout(s, labelW, measureHead);
     probe.remove();
-    const sortSvg = isSystemView ? S('svg', { class: 'sort-layer', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root) : null;
+    const sortSvg = isSystemView ? svgDecorative(S('svg', { class: 'sort-layer', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root)) : null;
     const sortGlowId = sortSvg ? ensureSortGlow(sortSvg, `sortGlow${s.i}`) : null;
     const sortTopo = isSystemView ? sortTopology(s) : null;
 
@@ -1173,8 +1194,14 @@
         const font = `500 40px ${mono}`;
         const inset = (I, text) => I.el.classList.contains('seat') ? Math.max(0, (I.w - measure(text, font)) / 2 - 3) : 24;
         const el = D('pill fly', `<span class="pt">${esc(a.it.text)}</span>`, root);
-        Object.assign(el.style, { height: a.h + 'px', paddingRight: '0px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' });
-        flies.push({ a, b, el, t: c.t, dur, fade: !!c.fade, arc: c.arc || 60, pa: inset(a, a.it.text), pb: inset(b, b.it.text) });
+        const pa = inset(a, a.it.text), pb = inset(b, b.it.text);
+        // The clone keeps its final box and travels by transform only, so playback stays on the GPU.
+        Object.assign(el.style, {
+          left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', paddingLeft: pb + 'px',
+          height: a.h + 'px', paddingRight: '0px', whiteSpace: 'nowrap', overflow: 'hidden',
+          textOverflow: 'ellipsis', opacity: '0',
+        });
+        flies.push({ a, b, el, t: c.t, dur, fade: !!c.fade, arc: c.arc || 60, pa, pb });
         if (!c.fade) { b.fill = Math.min(b.fill, c.t + dur); b.flash.push({ t: c.t + dur }); if (b.it.kind !== 'slot') b.show = Math.min(b.show, c.t + dur); }
         addFocus(c.t, [c.from, c.to]);
       } else if (c.do === 'arrow') {
@@ -1264,7 +1291,7 @@
           : horizontal
             ? `M${x1.toFixed(1)},${y1.toFixed(1)} C${cx.toFixed(1)},${y1.toFixed(1)} ${cx.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
             : `M${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)}`;
-        const svg = S('svg', { class: 'garrow', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+        const svg = svgDecorative(S('svg', { class: 'garrow', viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root));
         Object.assign(svg.dataset, { from: c.from, to: c.to, x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1) });
         if (detour) svg.dataset.detour = detour.dir > 0 ? 'below' : 'above';
         const shaft = S('path', { class: 'shaft', d: dStr, fill: 'none', stroke: color, 'stroke-width': isSystemView ? 3 : 5, 'stroke-linecap': 'round' }, svg);
@@ -1573,12 +1600,11 @@
         // A landed clone lingers while its target fades in underneath, so the handoff never blinks.
         if (q < 0 || q > 1 + (F.fade ? 0.6 : 0.4 / F.dur)) { F.el.style.opacity = 0; return; }
         const e = smooth(Math.min(q, 1));
-        F.el.style.left = lerp(F.a.x, F.b.x, e) + 'px';
-        F.el.style.top = lerp(F.a.y, F.b.y, e) - Math.sin(Math.PI * Math.min(q, 1)) * F.arc + 'px';
-        F.el.style.width = lerp(F.a.w, F.b.w, e) + 'px';
-        F.el.style.paddingLeft = lerp(F.pa, F.pb, e) + 'px';
+        const dx = lerp(F.a.x + F.pa - F.b.x - F.pb, 0, e);
+        const dy = lerp(F.a.y - F.b.y, 0, e) - Math.sin(Math.PI * Math.min(q, 1)) * F.arc;
+        const sc = q > 1 && F.fade ? lerp(1, 0.7, (q - 1) / 0.6) : 1;
         F.el.style.opacity = q <= 1 || !F.fade ? 1 : 1 - (q - 1) / 0.6;
-        F.el.style.transform = q > 1 && F.fade ? `scale(${lerp(1, 0.7, (q - 1) / 0.6)})` : '';
+        F.el.style.transform = `translate3d(${dx.toFixed(2)}px,${dy.toFixed(2)}px,0) scale(${sc.toFixed(4)})`;
       });
       arrows.forEach(R => {
         const o = Math.min(prog(t, R.t, 0.25), 1 - prog(t, R.until, 0.35)), k = prog(t, R.t, 0.42);
@@ -1646,6 +1672,7 @@
       fill.style.background = color; val.style.color = color;
       return { b, row, fill, val, note, w: Math.max(6, (b.value / max) * 1040), at: (c ? c.t : s.start + 0.5) + i * step, dim: Infinity, noteAt: Infinity };
     });
+    rows.forEach(r => { r.fill.style.width = r.w + 'px'; r.note.style.left = (r.w + 150) + 'px'; });
     (s.cues || []).forEach(q => {
       if (q.do === 'dim') rows.forEach(r => { if (!q.keep.includes(r.b.id)) r.dim = q.t; });
       if (q.do === 'note') { const r = rows.find(r => r.b.id === q.id); r.note.innerHTML = fmt(q.text); r.note.style.color = TONE[q.tone || 'info']; r.noteAt = q.t; }
@@ -1655,9 +1682,8 @@
       rows.forEach(r => {
         const k = prog(t, r.at, 0.7);
         r.row.style.opacity = Math.min(1, k * 3) * lerp(1, 0.32, prog(t, r.dim, 0.5));
-        r.fill.style.width = r.w * k + 'px';
-        r.val.style.left = r.w * k + 18 + 'px';
-        r.note.style.left = r.w + 150 + 'px';
+        r.fill.style.transform = `scaleX(${k.toFixed(4)})`;
+        r.val.style.transform = `translate3d(${(r.w * k).toFixed(2)}px,0,0)`;
         r.note.style.opacity = prog(t, r.noteAt, 0.4);
       });
     };
@@ -1867,6 +1893,7 @@
       if (beside) {
         leader = D('dleader', null, box);
         leader.style.background = tone;
+        leader.style.width = Math.max(8, marginX - codeEnd - 12) + 'px';
       } else {
         R.drop = (R.drop || 0) + 56;
         el.dataset.moved = '1';
@@ -1886,7 +1913,8 @@
         // fades in only in the second half, so wrapped lines never squeeze onto each other.
         const open = clamp(k * 2);
         R.y = y; R.hk = open; R.vis = clamp(k * 2 - 1);
-        R.el.style.top = y + 'px';
+        const slide = R.r.op === '+' ? lerp(-24, 0, k) : 0;
+        R.el.style.transform = `translate3d(${slide.toFixed(2)}px,${y}px,0)`;
         R.el.style.height = R.h * open + 'px';
         // Removed rows stay on screen: their text dims to 0.85 and the row tints red. No strike, no close.
         R.el.style.opacity = enter * R.vis * (R.r.op === '-' ? lerp(1, 0.85, prog(t, R.t0, 0.3)) : 1);
@@ -1904,7 +1932,6 @@
         }
         if (R.r.op === '+') {
           R.sg.style.color = C.green;
-          R.el.style.transform = `translateX(${lerp(-24, 0, k)}px)`;
           bg = 0.10 + 0.42 * decay(t, R.tin + R.r.motion.reveal[1], 0.8);
           const mark = 0.34 * prog(t, R.tin + 0.3, 0.3);
           R.chg.forEach(el => { el.style.background = mark > 0 ? rgba(C.green, mark) : ''; });
@@ -1914,24 +1941,22 @@
         R.el.style.background = bg > 0 ? rgba(color, bg) : '';
         R.el.style.boxShadow = bar > 0 ? `inset 6px 0 0 ${rgba(barColor, bar)}` : '';
       });
-      box.style.height = y + TOP + 'px';
+      const boxH = y + TOP + 'px';
+      if (box.style.height !== boxH) box.style.height = boxH;
       notes.forEach(N => {
         const o = Math.min(prog(t, N.t, 0.3), 1 - prog(t, N.until, 0.3)) * N.R.vis;
-        N.el.style.left = N.x + 'px';
         // A moved note fits once its row has opened and reserved the full space.
         N.el.style.opacity = N.below && N.R.hk < 1 ? 0 : o;
         if (N.below) {
-          N.el.style.transform = 'none';
-          N.el.style.top = (N.R.y + N.R.h * N.R.hk + 8 + N.stack * 56) + 'px';
+          const belowY = N.R.y + N.R.h * N.R.hk + 8 + N.stack * 56;
+          N.el.style.transform = `translate3d(${N.x}px,${belowY}px,0)`;
           if (N.leader) N.leader.style.opacity = 0;
         } else {
           const cy = N.R.y + N.R.h * N.R.hk - RH / 2;
-          N.el.style.top = cy + 'px';
+          N.el.style.transform = `translate3d(${N.x}px,${cy}px,0) translateY(-50%)`;
           if (N.leader) {
             N.leader.style.opacity = o * 0.9;
-            N.leader.style.left = N.codeEnd + 8 + 'px';
-            N.leader.style.width = Math.max(8, N.x - N.codeEnd - 12) + 'px';
-            N.leader.style.top = cy + 'px';
+            N.leader.style.transform = `translate3d(${N.codeEnd + 8}px,${cy}px,0)`;
           }
         }
       });
@@ -1996,7 +2021,7 @@
       const f = sc && !sc.compact ? sc.s.footer || '' : '';
       if (f !== lastFoot) { foot.innerHTML = f ? footHTML(sc.s) : ''; lastFoot = f; }
       foot.style.opacity = sc ? Math.min(prog(t, sc.s.start + 0.3, 0.5), 1 - prog(t, ...sc.s.fade)) : 0;
-      bar.style.width = `${(t / B.duration) * 100}%`;
+      bar.style.transform = `scaleX(${clamp(B.duration ? t / B.duration : 0)})`;
     };
     if (sceneIndex == null) {
       // Layout lint: sample each scene after every cue and at its end, and report boxes that leave the safe frame.

@@ -96,7 +96,10 @@ def playback(page: Page, shots: Path | None) -> list[str]:
                 audio.evaluate(f"a => a.currentTime = {position}")
                 page.wait_for_function("!narr.seeking && !narr.paused")
             if name != "Reading fold":
-                page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
+                # Keep the stage on screen: narration pauses when the stage leaves view.
+                page.evaluate(
+                    "document.querySelector('#stage').scrollIntoView({block: 'center', behavior: 'instant'})"
+                )
             page.screenshot(path=shots / "playback" / (name + ".png"))
 
     play = page.locator("#play")

@@ -40,6 +40,7 @@
 body.pg { min-height: 100vh; padding: 14px 28px 28px; color: var(--ink); background: var(--canvas); font-family: var(--sans); font-size: 15px; line-height: 1.5; font-feature-settings: "ss01"; -webkit-font-smoothing: antialiased; }
 body.pg a { color: var(--primary); text-decoration: none; }
 body.pg a:hover { text-decoration: underline; color: var(--primary-deep); }
+body.pg button, body.pg .pg-btn, body.pg a, body.pg summary, #priorities article, #scale .pg-hit { touch-action: manipulation; }
 body.pg button, body.pg .pg-btn { font: 500 13px var(--sans); color: var(--ink); background: var(--canvas); border: 1px solid var(--hairline-strong); border-radius: 8px; padding: 6px 14px; cursor: pointer; display: inline-block; line-height: 1.35; transition: border-color .15s ease, background .15s ease, color .15s ease; }
 body.pg button:hover:not(:disabled), body.pg .pg-btn:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
 body.pg button:disabled { opacity: .4; cursor: default; }
@@ -260,6 +261,10 @@ table.hk .hk-n a:hover { color: var(--primary); text-decoration: underline; }
 #scale .meta a:hover { color: var(--primary); }
 #scale .pg-hit:hover { outline: 4px solid rgba(99, 91, 255, .35); outline-offset: 4px; }
 #scale .pg-hit.pg-on { outline: 4px solid var(--primary); outline-offset: 4px; }
+#stage.pg-playing #scale { will-change: transform; }
+#stage.pg-playing .drow, #stage.pg-playing .dnote, #stage.pg-playing .dleader,
+#stage.pg-playing .pill.fly, #stage.pg-playing .brow .bf, #stage.pg-playing .brow .bv,
+#stage.pg-playing .ebar { will-change: transform, opacity; }
 #scale .list .head { flex-wrap: wrap; }
 #scale .list .pg-list-heading { flex: 0 0 100%; font: 500 22px/1.25 var(--sans); color: var(--ink-mute); letter-spacing: 0; margin-bottom: 4px; }
 #scale .list .pg-list-heading-solo { font: 500 64px/1.12 var(--sans); color: var(--ink); letter-spacing: -0.025em; margin-bottom: 12px; }
@@ -565,3 +570,12 @@ table.hk .t-t { color: var(--syn-t); } table.hk .t-b { color: var(--syn-b); }
 
 /* Notice: the PR changes the UI but carries no shot. Framed line near the top. */
 .pg-notice { max-width: var(--page-w); margin: 0 auto 12px; padding: 10px 14px; border: 2px solid var(--primary); border-radius: 10px; background: var(--part-blue-soft); color: var(--ink); font: 500 14px var(--sans); }
+
+@media (prefers-reduced-motion: reduce) {
+  body.pg *, body.pg *::before, body.pg *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
