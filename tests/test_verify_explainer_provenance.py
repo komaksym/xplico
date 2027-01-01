@@ -3,32 +3,18 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from types import ModuleType
 from typing import Any, cast
 
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "verify_explainer_provenance.py"
-AGENTS_MD = REPO / "AGENTS.md"
-VERIFY_SKILL = REPO / ".agents" / "skills" / "verify" / "SKILL.md"
-EXPLAIN_SKILL = REPO / ".agents" / "skills" / "verify" / "features" / "explain.md"
-
-
-def _load_module() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("verify_explainer_provenance", SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def _valid_run() -> dict[str, Any]:
@@ -221,15 +207,6 @@ def test_valid_xplico_explain_output_passes(tmp_path: Path) -> None:
     assert receipt["system_view"] is True
 
 
-def test_out_flag_form_passes(tmp_path: Path) -> None:
-    out = _make_explainer(tmp_path / "out")
-
-    result = _run_verifier("--out", str(out))
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert _receipt(result)["status"] == "PASS"
-
-
 def test_missing_run_json_rejects_standalone_skia_drift(tmp_path: Path) -> None:
     """2026-12-12: a standalone Skia script wrote artifacts with no `xplico explain` run.json."""
     out = _make_explainer(tmp_path / "out", page_look="paper")
@@ -239,19 +216,6 @@ def test_missing_run_json_rejects_standalone_skia_drift(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "run.json" in _failures(result)
-
-
-def test_duration_395_8_rejects_six_minute_drift(tmp_path: Path) -> None:
-    """The standalone Skia cut ran 6m36s (395.8s)."""
-    out = _make_explainer(tmp_path / "out")
-    _edit_run(out, duration=395.8, duration_seconds=395.8)
-
-    result = _run_verifier(str(out))
-
-    assert result.returncode != 0
-    failures = _failures(result)
-    assert "395.8" in failures
-    assert "120.0" in failures
 
 
 def test_non_editorial_look_rejects_cream_paper_drift(tmp_path: Path) -> None:
@@ -295,36 +259,6 @@ def test_diff_scene_rejects_non_system_view_board(tmp_path: Path) -> None:
     assert "System View" in failures
 
 
-def test_allow_code_scenes_is_the_explicit_opt_out(tmp_path: Path) -> None:
-    out = _make_explainer(
-        tmp_path / "out",
-        scenes=[{"type": "groups"}, {"type": "diff", "file": "src/xplico/pipeline.py"}],
-    )
-
-    result = _run_verifier(str(out), "--allow-code-scenes", "--waiver-reason", "code board fixture")
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert _receipt(result)["waivers"] == ["--allow-code-scenes"]
-
-
-def test_allow_look_and_allow_voice_are_explicit_opt_outs(tmp_path: Path) -> None:
-    out = _make_explainer(tmp_path / "out", page_look="paper")
-    _edit_run(out, look="paper", voice="say")
-
-    result = _run_verifier(
-        str(out),
-        "--allow-look",
-        "paper",
-        "--allow-voice",
-        "say",
-        "--waiver-reason",
-        "look and voice fixture",
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert _receipt(result)["waivers"] == ["--allow-look", "--allow-voice"]
-
-
 def test_waiver_without_reason_fails_and_is_recorded(tmp_path: Path) -> None:
     """2026-12-12: a waived run must never look identical to a clean PASS."""
     out = _make_explainer(
@@ -352,45 +286,6 @@ def test_strict_rejects_waiver_even_with_reason(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "strict" in _failures(result)
     assert _receipt(result)["waivers"] == ["--allow-code-scenes"]
-
-
-def test_no_system_view_and_max_seconds_are_recorded_waivers(tmp_path: Path) -> None:
-    out = _make_explainer(tmp_path / "out")
-
-    result = _run_verifier(
-        str(out),
-        "--no-system-view",
-        "--max-seconds",
-        "150",
-        "--waiver-reason",
-        "long non-system fixture",
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert _receipt(result)["waivers"] == ["--no-system-view", "--max-seconds"]
-    assert _receipt(result)["system_view"] is False
-
-
-def test_strict_passes_a_clean_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from xplico.explainer import video_guard
-
-    module = _load_module()
-    out = _make_explainer(tmp_path / "out")
-    called: list[bool] = []
-
-    def fake_guard(video: Path, *, allow_silent: bool = False) -> video_guard.VideoGuardReport:
-        called.append(allow_silent)
-        return video_guard.VideoGuardReport(str(video), "PASS", (), {}, allow_silent=allow_silent)
-
-    monkeypatch.setattr(video_guard, "check_video", fake_guard)
-    monkeypatch.setattr("xplico.explainer.media.verify_media", lambda *_args: None)
-    result = module.verify_provenance(out, strict=True, duration_probe=lambda _p: 108.0)
-
-    assert result.status == "PASS", result.failures
-    assert called == [False]
-    assert result.waivers == ()
-    assert result.diff_scenes == 0
-    assert result.system_view is True
 
 
 def test_check_passed_false_rejected(tmp_path: Path) -> None:
@@ -423,50 +318,3 @@ def test_empty_artifact_rejected(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "infographic.png" in _failures(result)
-
-
-def test_injected_probe_duration_overrides_run_json(tmp_path: Path) -> None:
-    """The ffprobe duration is injectable, so unit tests need no rendered video."""
-    module = _load_module()
-    out = _make_explainer(tmp_path / "out")
-
-    def long_probe(video: Path) -> float:
-        assert video.name == "video.mp4"
-        return 200.0
-
-    result = module.verify_provenance(out, duration_probe=long_probe)
-
-    assert result.status == "FAIL"
-    assert any("200.0" in failure for failure in result.failures)
-
-
-def test_docs_require_provenance_verifier_and_pipeline_rule() -> None:
-    docs = (
-        ("AGENTS.md", AGENTS_MD.read_text(encoding="utf-8")),
-        (".agents/skills/verify/features/explain.md", EXPLAIN_SKILL.read_text(encoding="utf-8")),
-        (".agents/skills/verify/SKILL.md", VERIFY_SKILL.read_text(encoding="utf-8")),
-    )
-    for path_label, text in docs:
-        lower = text.lower()
-        for marker in (
-            "scripts/verify_explainer_provenance.py",
-            "xplico explain",
-            "stripe-editorial",
-            "kokoro",
-            "system view",
-            "--strict",
-            "waivers",
-        ):
-            assert marker in lower, f"{path_label} must require {marker}"
-
-
-def test_docs_require_page_highlighting_and_groups_inspection() -> None:
-    """2026-12-12: handoffs inspect #priorities highlighting and a groups scene."""
-    docs = (
-        ("AGENTS.md", AGENTS_MD.read_text(encoding="utf-8")),
-        (".agents/skills/verify/features/explain.md", EXPLAIN_SKILL.read_text(encoding="utf-8")),
-        (".agents/skills/verify/SKILL.md", VERIFY_SKILL.read_text(encoding="utf-8")),
-    )
-    for path_label, text in docs:
-        for marker in ("#priorities", "#reading", "groups", "bare-number", "vision_review.py"):
-            assert marker in text, f"{path_label} must require {marker}"

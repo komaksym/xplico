@@ -8,7 +8,7 @@ Public writes require the owner's explicit approval under decision D21. This che
    - `.codex-pr-infographics/` paths are ignored and no tracked PR visuals remain there. Do not add new visuals there or restore retired sets.
    - Editable published docs and provenance records use portable or relative paths. The only remaining tracked home-style path is the standard GitHub Ubuntu Homebrew setup in `.github/workflows/pr.yml`, listed in the [evidence retention policy](../HYGIENE-RETENTION.md). Review new tracked docs and media for captured code, private paths, tokens, emails, and other non-public content. An ignore match does not hide edits to tracked files.
    - Run `git log --stat` over the full history and look for credentials and private details.
-   - Run `bash scripts/check-hygiene.sh` and `uv run pytest tests/test_hygiene_guard.py tests/test_repo_hygiene_policy.py`.
+   - Run `bash scripts/check-hygiene.sh` and `uv run pytest`.
 
 2. **Confirm the license.** Xplico is MIT licensed in [LICENSE](../../LICENSE) and `pyproject.toml`. Confirm the owner approves that license before release.
 

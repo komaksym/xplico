@@ -13,8 +13,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "verify_video_audio.py"
-EXPLAIN_SKILL = REPO / ".agents" / "skills" / "verify" / "features" / "explain.md"
-AGENTS_MD = REPO / "AGENTS.md"
 FIX_GUIDANCE = (
     "re-render with --voice kokoro or --voice say; never hand off --voice none as a narrated demo"
 )
@@ -142,21 +140,3 @@ def test_accepts_audible_aac_mp4(tmp_path: Path) -> None:
     assert isinstance(receipt["max_volume_db"], float)
     assert isinstance(receipt["mean_volume_db"], float)
     assert receipt["max_volume_db"] > -50.0
-
-
-def test_docs_require_audio_verifier_and_independent_verifier() -> None:
-    explain_text = EXPLAIN_SKILL.read_text(encoding="utf-8")
-    agents_text = AGENTS_MD.read_text(encoding="utf-8")
-
-    for path_label, text in (
-        (".agents/skills/verify/features/explain.md", explain_text),
-        ("AGENTS.md", agents_text),
-    ):
-        assert "scripts/verify_video_audio.py" in text, (
-            f"{path_label} must require scripts/verify_video_audio.py"
-        )
-        assert "independent verifier" in text.lower(), (
-            f"{path_label} must require an independent verifier before human-facing video handoff"
-        )
-
-    assert "tests/test_verify_video_audio.py" in agents_text

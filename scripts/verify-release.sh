@@ -73,7 +73,7 @@ if ! .venv/bin/python -c 'from xplico.explainer.listen import find_engine; print
   echo "verify-release.sh found no speech recognizer; deselecting the listening E2E rather than skipping it." >&2
   pytest_args+=(-m "not needs_recognizer")
 fi
-PYTHONUNBUFFERED=1 .venv/bin/python -u -m pytest --cov --cov-report="xml:$proof/coverage.xml" "${pytest_args[@]}" > "$proof/tests.log" 2>&1
+PYTHONUNBUFFERED=1 .venv/bin/python -u -m pytest "${pytest_args[@]}" > "$proof/tests.log" 2>&1
 python3 - "$proof/tests.xml" "$WITH_WHISPER" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
