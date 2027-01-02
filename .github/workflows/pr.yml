@@ -12,7 +12,7 @@ permissions: {}
 
 concurrency:
   group: pr-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -23,59 +23,287 @@ jobs:
       contents: read
       pull-requests: read
 
-  ci:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+          from pathlib import PurePosixPath
+
+          DOC_ONLY_ROOT_FILES = frozenset(
+              {"CHANGELOG.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md"}
+          )
+          DOC_ONLY_DOCS_EXTS = frozenset({".md", ".rst", ".txt"})
+          DOC_ONLY_IMAGE_PREFIXES = ("docs/images/", "docs/pr-visuals/")
+          # tests/test_e2e_infographic.py and tests/test_review_poster.py read docs/flight-tests/.
+          # scripts/verify-release.sh copies docs/media/.
+          CODE_DOCS_PREFIXES = ("docs/flight-tests/", "docs/media/")
+
+          def is_docs_only(path: str) -> bool:
+              if not path or "\\" in path or path.startswith("/"):
+                  return False
+              p = PurePosixPath(path)
+              if ".." in p.parts:
+                  return False
+              if path in DOC_ONLY_ROOT_FILES:
+                  return True
+              if path.startswith(CODE_DOCS_PREFIXES):
+                  return False
+              if path.startswith(DOC_ONLY_IMAGE_PREFIXES):
+                  return p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
+              if path.startswith("docs/") and p.suffix.lower() in DOC_ONLY_DOCS_EXTS:
+                  return True
+              if path.startswith(".agents/skills/verify/") and p.suffix.lower() == ".md":
+                  return True
+              if path.startswith(".scratch/") and p.suffix.lower() == ".md":
+                  return True
+              return False
+
+          def emit(code: bool, reason: str) -> None:
+              value = "true" if code else "false"
+              print(f"code={value} ({reason})")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+                  fh.write(f"code={value}\n")
+
+          if os.environ.get("EVENT_NAME") != "pull_request":
+              emit(True, "non-PR event")
+              raise SystemExit(0)
+
+          base_sha = os.environ.get("BASE_SHA", "").strip()
+          head_sha = os.environ.get("HEAD_SHA", "").strip()
+          if not base_sha or not head_sha:
+              emit(True, "missing base or head SHA")
+              raise SystemExit(0)
+
+          try:
+              out = subprocess.check_output(
+                  ["git", "diff", "--no-renames", "--name-only", f"{base_sha}...{head_sha}"],
+                  text=True,
+              )
+          except subprocess.CalledProcessError as exc:
+              emit(True, f"git diff failed: {exc}")
+              raise SystemExit(0)
+
+          files = [line for line in out.splitlines() if line]
+          if not files:
+              emit(True, "empty diff")
+              raise SystemExit(0)
+
+          code_files = [path for path in files if not is_docs_only(path)]
+          if code_files:
+              emit(True, f"code paths: {', '.join(code_files[:10])}")
+          else:
+              emit(False, f"docs-only ({len(files)} files)")
+          PY
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          cache-dependency-glob: uv.lock
+      - name: Sync dependencies with video extra
+        run: uv sync --frozen --extra video
+      - name: Check repository hygiene
+        run: bash scripts/check-hygiene.sh
+      - name: Run ruff lint, format check, and mypy
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+
+  ci-tests:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
     steps:
       # verify-release.sh reuses this Chromium cache and refuses to download browsers.
-      - run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/xplico-browser-cache" >> "$GITHUB_ENV"
+      - run: echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          cache-dependency-glob: uv.lock
       - name: Install media, OCR and speech tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg espeak-ng fonts-liberation fonts-dejavu-core
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew install tesseract
-          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-liberation fonts-dejavu-core tesseract-ocr tesseract-ocr-eng
+          tesseract --version | head -n 2
       - name: Sync dependencies with video extra
         run: uv sync --frozen --extra video
-      - name: Install Playwright Chromium
-        run: uv run playwright install --with-deps chromium
-      - name: Prepare locked dependencies for offline wheel tests
-        shell: bash
+      - name: Resolve Playwright version
+        id: pw-key
         run: |
-          uv build --offline --wheel --out-dir "$RUNNER_TEMP/xplico-ci-wheel"
-          uv export --frozen --extra video --no-dev --no-emit-project --no-hashes --output-file "$RUNNER_TEMP/xplico-ci-constraints.txt"
-          uv venv --python .venv/bin/python "$RUNNER_TEMP/xplico-ci-cache"
-          wheel=("$RUNNER_TEMP"/xplico-ci-wheel/xplico-*.whl)
-          uv pip install --python "$RUNNER_TEMP/xplico-ci-cache/bin/python" --constraint "$RUNNER_TEMP/xplico-ci-constraints.txt" "${wheel[0]}[video]"
-      - name: Run isolated release verification
-        env:
-          XPLICO_VERIFY_WITH_WHISPER: "1"
-        run: bash scripts/verify-release.sh
-      - name: Upload verify evidence
+          pw_ver=$(uv run python -c "import importlib.metadata; print(importlib.metadata.version('playwright'))")
+          echo "version=$pw_ver" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ steps.pw-key.outputs.version }}
+      - name: Install Playwright Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: uv run playwright install --with-deps chromium
+      - name: Install Playwright system dependencies
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: uv run playwright install-deps chromium
+      - name: Run isolated unit and E2E tests (excluding listen and app-states)
+        run: bash scripts/verify-release.sh --mode tests
+      - name: Upload test verify evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-verify
+          name: release-verify-tests
+          path: artifacts/release/verify/
+          retention-days: 14
+
+  ci-listen:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - run: echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install media, OCR and speech tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-liberation fonts-dejavu-core tesseract-ocr tesseract-ocr-eng
+      - name: Cache speech models (Kokoro and Whisper)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            ~/.cache/whisper
+          key: ${{ runner.os }}-xplico-models-v1
+      - name: Run isolated listening E2E test
+        env:
+          XPLICO_VERIFY_WITH_WHISPER: "1"
+        run: bash scripts/verify-release.sh --mode listen
+      - name: Upload listen verify evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-verify-listen
+          path: artifacts/release/verify/
+          retention-days: 14
+
+  ci-wheel:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - run: echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install media, OCR and speech tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-liberation fonts-dejavu-core tesseract-ocr tesseract-ocr-eng
+      - name: Sync dependencies with video extra
+        run: uv sync --frozen --extra video
+      - name: Resolve Playwright version
+        id: pw-key
+        run: |
+          pw_ver=$(uv run python -c "import importlib.metadata; print(importlib.metadata.version('playwright'))")
+          echo "version=$pw_ver" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ steps.pw-key.outputs.version }}
+      - name: Install Playwright Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: uv run playwright install --with-deps chromium
+      - name: Install Playwright system dependencies
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: uv run playwright install-deps chromium
+      - name: Cache speech models (Kokoro and Whisper)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            ~/.cache/whisper
+          key: ${{ runner.os }}-xplico-models-v1
+      - name: Run isolated wheel verification
+        env:
+          XPLICO_VERIFY_WITH_WHISPER: "1"
+        run: bash scripts/verify-release.sh --mode wheel
+      - name: Upload wheel verify evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-verify-wheel
           path: artifacts/release/verify/
           retention-days: 14
 
   app-states:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
+      - run: echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -83,10 +311,27 @@ jobs:
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          cache-dependency-glob: uv.lock
       - name: Sync dependencies with video extra
         run: uv sync --frozen --extra video
+      - name: Resolve Playwright version
+        id: pw-key
+        run: |
+          pw_ver=$(uv run python -c "import importlib.metadata; print(importlib.metadata.version('playwright'))")
+          echo "version=$pw_ver" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ steps.pw-key.outputs.version }}
       - name: Install Playwright Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: uv run playwright install --with-deps chromium
+      - name: Install Playwright system dependencies
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: uv run playwright install-deps chromium
       - name: Run full app-states suite
         run: |
           uv run pytest -q tests/test_app_states.py
@@ -101,11 +346,43 @@ jobs:
 
   gate:
     if: always()
-    needs: [checks, ci, app-states]
+    needs: [checks, changes, lint, ci-tests, ci-listen, ci-wheel, app-states]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1
-      - run: echo gate passed
+      - name: Evaluate required jobs
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          CI_TESTS_RESULT: ${{ needs.ci-tests.result }}
+          CI_LISTEN_RESULT: ${{ needs.ci-listen.result }}
+          CI_WHEEL_RESULT: ${{ needs.ci-wheel.result }}
+          APP_STATES_RESULT: ${{ needs.app-states.result }}
+        run: |
+          set -euo pipefail
+          echo "checks=$CHECKS_RESULT changes=$CHANGES_RESULT code=$CODE_CHANGED"
+          echo "lint=$LINT_RESULT ci-tests=$CI_TESTS_RESULT ci-listen=$CI_LISTEN_RESULT ci-wheel=$CI_WHEEL_RESULT app-states=$APP_STATES_RESULT"
+          if [ "$CHECKS_RESULT" != "success" ] || [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Required base job did not succeed."
+            exit 1
+          fi
+          if [ "$CODE_CHANGED" = "false" ]; then
+            for result in "$LINT_RESULT" "$CI_TESTS_RESULT" "$CI_LISTEN_RESULT" "$CI_WHEEL_RESULT" "$APP_STATES_RESULT"; do
+              if [ "$result" != "skipped" ]; then
+                echo "::error::Expected skipped heavy job for docs-only PR, got '$result'."
+                exit 1
+              fi
+            done
+            echo "gate passed (docs-only)"
+            exit 0
+          fi
+          for result in "$LINT_RESULT" "$CI_TESTS_RESULT" "$CI_LISTEN_RESULT" "$CI_WHEEL_RESULT" "$APP_STATES_RESULT"; do
+            if [ "$result" != "success" ]; then
+              echo "::error::Required code job did not succeed (got '$result')."
+              exit 1
+            fi
+          done
+          echo "gate passed"
