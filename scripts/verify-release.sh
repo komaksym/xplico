@@ -6,16 +6,36 @@
 set -euo pipefail
 
 offline=false
+mode=all
 WITH_WHISPER="${XPLICO_VERIFY_WITH_WHISPER:-0}"
 WHISPER_REQUIREMENT="openai-whisper==20250625"
-if [ "${1:-}" = "--offline" ]; then
-  offline=true
-  shift
-fi
-if [ "$#" -ne 0 ]; then
-  echo "usage: scripts/verify-release.sh [--offline]" >&2
-  exit 2
-fi
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --offline)
+      offline=true
+      shift
+      ;;
+    --mode)
+      if [ "$#" -lt 2 ]; then
+        echo "usage: scripts/verify-release.sh [--offline] [--mode all|tests|listen|wheel]" >&2
+        exit 2
+      fi
+      mode="$2"
+      shift 2
+      ;;
+    *)
+      echo "usage: scripts/verify-release.sh [--offline] [--mode all|tests|listen|wheel]" >&2
+      exit 2
+      ;;
+  esac
+done
+case "$mode" in
+  all|tests|listen|wheel) ;;
+  *)
+    echo "verify-release.sh: unknown --mode '$mode' (expected all, tests, listen, or wheel)" >&2
+    exit 2
+    ;;
+esac
 
 if [ "$offline" = true ]; then
   export UV_OFFLINE=true HF_HUB_OFFLINE=1 XPLICO_WHISPER_OFFLINE=1
@@ -31,7 +51,9 @@ proof_root="$root/artifacts/release/verify"
 mkdir -p "$proof_root"
 proof=$(mktemp -d "$proof_root/run-XXXXXX")
 checkout=$(mktemp -d "${TMPDIR:-/tmp}/xplico-release-XXXXXX")
-bash "$root/scripts/check-hygiene.sh"
+if [ "$mode" = all ] || [ "$mode" = tests ]; then
+  bash "$root/scripts/check-hygiene.sh"
+fi
 printf '%s\n' "$proof" > "$proof_root/latest-attempt.txt"
 python3 - "$root" "$checkout" <<'PY'
 import shutil
@@ -55,26 +77,39 @@ PY
 printf '%s\n' "$checkout" > "$proof/checkout.txt"
 cd "$checkout"
 git init --quiet
-uv sync --frozen --extra voice --group voice-model > "$proof/sync.log" 2>&1
-uv run ruff check . > "$proof/lint.log" 2>&1
-uv run ruff format --check . > "$proof/format.log" 2>&1
-uv run mypy > "$proof/typecheck.log" 2>&1
-# The listening E2E transcribes real speech. An offline check must run it; an online check
-# names the gap instead of skipping, because this script fails on a skipped case.
-pytest_args=(-v -n auto --dist worksteal -o faulthandler_timeout=300 "--junitxml=$proof/tests.xml")
-if [ "$WITH_WHISPER" = 1 ]; then
-  uv pip install --python .venv/bin/python "$WHISPER_REQUIREMENT" > "$proof/whisper-install.log" 2>&1
-fi
-if ! .venv/bin/python -c 'from xplico.explainer.listen import find_engine; print(find_engine().name)' > "$proof/recognizer.log" 2>&1; then
-  if [ "$offline" = true ] || [ "$WITH_WHISPER" = 1 ]; then
-    echo "verify-release.sh needs a speech recognizer to run the listening E2E: Muesli's muesli-cli or openai-whisper." >&2
-    exit 2
+
+if [ "$mode" = all ] || [ "$mode" = tests ] || [ "$mode" = listen ]; then
+  if [ "$mode" = tests ]; then
+    uv sync --frozen --extra video > "$proof/sync.log" 2>&1
+    pytest_args=(-v -n auto --dist worksteal -o faulthandler_timeout=300 "--junitxml=$proof/tests.xml" -m "not needs_recognizer" --ignore=tests/test_app_states.py)
+  elif [ "$mode" = listen ]; then
+    uv sync --frozen --extra voice --group voice-model > "$proof/sync.log" 2>&1
+    pytest_args=(-v -o faulthandler_timeout=300 "--junitxml=$proof/tests.xml" -m needs_recognizer)
+  else
+    uv sync --frozen --extra voice --group voice-model > "$proof/sync.log" 2>&1
+    uv run ruff check . > "$proof/lint.log" 2>&1
+    uv run ruff format --check . > "$proof/format.log" 2>&1
+    uv run mypy > "$proof/typecheck.log" 2>&1
+    # The listening E2E transcribes real speech. An offline check must run it; an online check
+    # names the gap instead of skipping, because this script fails on a skipped case.
+    pytest_args=(-v -n auto --dist worksteal -o faulthandler_timeout=300 "--junitxml=$proof/tests.xml")
   fi
-  echo "verify-release.sh found no speech recognizer; deselecting the listening E2E rather than skipping it." >&2
-  pytest_args+=(-m "not needs_recognizer")
-fi
-PYTHONUNBUFFERED=1 .venv/bin/python -u -m pytest "${pytest_args[@]}" > "$proof/tests.log" 2>&1
-python3 - "$proof/tests.xml" "$WITH_WHISPER" <<'PY'
+
+  if [ "$WITH_WHISPER" = 1 ] && [ "$mode" != tests ]; then
+    uv pip install --python .venv/bin/python "$WHISPER_REQUIREMENT" > "$proof/whisper-install.log" 2>&1
+  fi
+  if [ "$mode" != tests ]; then
+    if ! .venv/bin/python -c 'from xplico.explainer.listen import find_engine; print(find_engine().name)' > "$proof/recognizer.log" 2>&1; then
+      if [ "$offline" = true ] || [ "$WITH_WHISPER" = 1 ] || [ "$mode" = listen ]; then
+        echo "verify-release.sh needs a speech recognizer to run the listening E2E: Muesli's muesli-cli or openai-whisper." >&2
+        exit 2
+      fi
+      echo "verify-release.sh found no speech recognizer; deselecting the listening E2E rather than skipping it." >&2
+      pytest_args+=(-m "not needs_recognizer")
+    fi
+  fi
+  PYTHONUNBUFFERED=1 .venv/bin/python -u -m pytest "${pytest_args[@]}" > "$proof/tests.log" 2>&1
+  python3 - "$proof/tests.xml" "$WITH_WHISPER" "$mode" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 
@@ -82,14 +117,27 @@ cases = ET.parse(sys.argv[1]).findall('.//testcase')
 assert cases, 'no tests collected'
 skipped = [case.attrib for case in cases if case.find('skipped') is not None]
 assert not skipped, f'release checks skipped: {skipped}'
-assert any(
-    case.get('name') == 'test_app_state_evidence' for case in cases
-), 'required app-states test did not run'
-if sys.argv[2] == '1':
+mode = sys.argv[3]
+if mode == 'all':
+    assert any(
+        case.get('name') == 'test_app_state_evidence' for case in cases
+    ), 'required app-states test did not run'
+if mode == 'listen' or (mode == 'all' and sys.argv[2] == '1'):
     assert any(
         case.get('name') == 'test_explain_then_listen_hears_every_code_name' for case in cases
     ), 'required listening E2E did not run'
 PY
+  if [ "$mode" = tests ] || [ "$mode" = all ]; then
+    cp -R artifacts/e2e "$proof/e2e"
+  fi
+  printf 'Verified isolated release copy (%s) at %s\n' "$mode" "$checkout"
+fi
+
+if [ "$mode" = tests ] || [ "$mode" = listen ]; then
+  printf '%s\n' "$proof" > "$proof_root/latest-success.txt"
+  exit 0
+fi
+
 uv build --out-dir "$proof/dist" > "$proof/build.log" 2>&1
 if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ]; then
   echo "verify-release.sh needs PLAYWRIGHT_BROWSERS_PATH pointing at a cached Chromium; refusing to download browsers." >&2
@@ -102,12 +150,15 @@ if ! ls "$PLAYWRIGHT_BROWSERS_PATH"/chromium-* >/dev/null 2>&1; then
 fi
 export PLAYWRIGHT_BROWSERS_PATH
 
-cp -R artifacts/e2e "$proof/e2e"
-printf 'Verified isolated release copy at %s\n' "$checkout"
 # Keep the wheel virtualenv out of the proof directory so CI artifact uploads stay small.
 wheel_env=$(mktemp -d "${TMPDIR:-/tmp}/xplico-wheel-env-XXXXXX")
 trap 'rm -rf "$wheel_env"' EXIT
-uv venv --python "$checkout/.venv/bin/python" "$wheel_env" > "$proof/wheel-env.log" 2>&1
+if [ -x "$checkout/.venv/bin/python" ]; then
+  wheel_python="$checkout/.venv/bin/python"
+else
+  wheel_python="$(command -v python3)"
+fi
+uv venv --python "$wheel_python" "$wheel_env" > "$proof/wheel-env.log" 2>&1
 uv export --frozen --no-dev --extra video --extra voice --group voice-model --no-hashes --no-emit-project --output-file "$proof/dist/wheel-requirements.txt" > "$proof/wheel-export.log" 2>&1
 wheels=("$proof/dist"/xplico-*-py3-none-any.whl)
 if [ "${#wheels[@]}" -ne 1 ] || [ ! -f "${wheels[0]}" ]; then
